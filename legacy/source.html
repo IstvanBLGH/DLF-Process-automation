@@ -169,6 +169,14 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .lm-modal .ltype button em{font-style:normal;font-size:24px}
 .lm-modal .ltype button.on{background:#f6e6ec;border-color:#700c30;color:#4a0820}
 .lm-modal .pt-msg{font-size:16px;padding:12px 14px;border-radius:12px}
+.lm-out-row{display:grid;grid-template-columns:auto 1fr auto;gap:8px 12px;align-items:center;padding:12px 14px;border:2px solid var(--line);border-radius:14px;margin-bottom:8px;background:#fff;transition:border-color .15s,background .15s}
+.lm-out-row.on{border-color:var(--accent);background:var(--accent-soft)}
+.lm-out-row input[type=checkbox]{width:24px;height:24px;accent-color:var(--accent)}
+.lm-out-info{display:flex;flex-direction:column;gap:2px;min-width:0}
+.lm-out-info b{font-size:16px}.lm-out-info span{font-size:13px;color:var(--muted)}
+.lm-out-l{width:110px}.lm-out-l input{width:100%;text-align:right}
+.lm-out-tot{display:flex;justify-content:space-between;align-items:baseline;padding:8px 14px;font-size:16px;font-weight:700;border-top:2px solid var(--line);margin-top:4px}
+.lm-out-tot b{font-size:22px;color:var(--accent)}
 .lm-modal .foot .btn{min-height:54px;font-size:17px;padding:10px 22px;border-radius:12px}
 .lm-modal .foot .btn.pri{background:#700c30;border-color:#700c30;min-width:160px}
 @media (max-width:1100px){ .lm-quick{grid-template-columns:repeat(3,1fr)} }
@@ -1019,6 +1027,7 @@ nav .ti{display:none}
   <div id="lmInF"><div class="f"><label>Cisternă / furnizor</label><input type="text" id="lmSrc" placeholder="ex. B 123 ABC / Ferma X"></div>
     <div class="f2"><div class="f"><label>Temperatură (°C)</label><input type="number" id="lmTemp" step="0.1"></div><div class="f"><label>Aciditate (°T)</label><input type="number" id="lmAt" step="0.1"></div></div></div>
   <div id="lmOutF" hidden><div class="f"><label>Lot / destinație (opțional)</label><input type="text" id="lmSrc2" placeholder="ex. Lot 14.11 – pasteurizator"></div></div>
+  <div id="lmOutMulti" hidden></div>
   <div class="f2"><div class="f"><label>Operator</label><input type="text" id="lmWho"></div><div class="f"><label>Observații</label><input type="text" id="lmNote"></div></div>
   <div class="pt-msg" id="lmPrev">Introdu cantitatea ca să vezi nivelul de după mișcare.</div>
   <div class="foot"><button class="btn danger" id="lmDel" style="margin-right:auto" hidden>Șterge</button><button class="btn" data-close>Anulează</button><button class="btn pri" id="lmSave">Salvează</button></div>
@@ -3918,11 +3927,49 @@ function drawChart(S){
 const opt=(sel,skip)=>TKS.filter(t=>t.n!==skip).map(t=>`<option value="${t.n}" ${t.n===sel?"selected":""}>${t.name} (${t.cap.toLocaleString("ro-RO")} L)</option>`).join("");
 function setType(ty){ M.ty=ty; $("#lmTy").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.t===ty));
   $("#lmToF").hidden=ty!=="tr"; $("#lmInF").hidden=ty!=="in"; $("#lmOutF").hidden=ty!=="out";
-  $("#lmMilkF").hidden=!(ty==="in"||ty==="set"||ty==="lab"); $("#lmPhF").hidden=!(ty==="in"||ty==="lab"); $("#lmPhL").textContent=ty==="lab"?"pH lapte (măsurat acum)":"pH lapte la recepție"; $("#lmSinceF").hidden=ty!=="set"; $("#lmLF").hidden=(ty==="lab"||ty==="cip");
+  $("#lmMilkF").hidden=!(ty==="in"||ty==="set"||ty==="lab"); $("#lmPhF").hidden=!(ty==="in"||ty==="lab"); $("#lmPhL").textContent=ty==="lab"?"pH lapte (măsurat acum)":"pH lapte la recepție"; $("#lmSinceF").hidden=ty!=="set"; $("#lmLF").hidden=(ty==="lab"||ty==="cip"||ty==="out");
   $("#lmFatF").querySelector("label").textContent=ty==="lab"?"Grăsime măsurată (%)":"Grăsime (%) – gol = implicit";
   const cur=M.preSel??$("#lmTk").value; M.preSel=null; $("#lmAgF").hidden=ty!=="cip";
+  /* multi-tanc: la tragere ascundem selectul simplu și arătăm rândurile per tanc */
+  const isOut=ty==="out"&&!M.edit;
+  $("#lmOutMulti").hidden=!isOut;
+  $("#lmTk").parentElement.hidden=isOut;
+  if(isOut){ buildOutMulti(typeof cur==="string"?+cur:cur); }
+  else { $("#lmTk").parentElement.hidden=false; }
   $("#lmTk").innerHTML=ty==="cip"?`<optgroup label="Rezervoare">${opt(+cur)}</optgroup><optgroup label="Vane, trasee, pasteurizator">${eqList().map(e=>`<option value="e:${e.id}" ${cur==="e:"+e.id?"selected":""}>${esc(e.name)}</option>`).join("")}</optgroup>`:opt(+cur||1);
   $("#lmTkL").textContent=ty==="tr"?"Din rezervorul":ty==="cip"?"Ce ai spălat?":"Rezervor"; $("#lmLL").textContent=ty==="set"?"Nivel măsurat / real acum (litri)":"Cantitate (litri)"; preview(); }
+function buildOutMulti(preSel){
+  const S=M.edit?sim(M.rows.filter(r=>r.id!==M.edit.id)):M.last||sim(M.rows);
+  const now=Date.now();
+  const rows=TKS.map(t=>{
+    const i=tinfo(S,t.n,now), v=Math.round(i.level);
+    const checked=preSel?t.n===preSel:false;
+    return `<label class="lm-out-row${checked?" on":""}">
+      <input type="checkbox" data-outk="${t.n}" ${checked?"checked":""} ${v<=0?"disabled":""}>
+      <div class="lm-out-info"><b>${esc(t.name)}</b><span>${v>0?nf(v)+" L disponibil":"gol"}</span></div>
+      <div class="lm-out-l">${v>0?`<input type="number" data-outl="${t.n}" min="0" max="${v}" step="1" inputmode="numeric" placeholder="litri" ${checked?"":"disabled"} style="font-size:17px;min-height:48px;border-radius:10px">`:"" }</div>
+    </label>`;
+  }).join("");
+  $("#lmOutMulti").innerHTML=`<div class="f"><label>Din ce rezervoare tragi?</label>${rows}<div class="lm-out-tot"><span>Total de tras:</span><b id="lmOutTot">0 L</b></div></div>`;
+  $("#lmOutMulti").querySelectorAll("input[type=checkbox]").forEach(cb=>{
+    cb.onchange=()=>{ const row=cb.closest(".lm-out-row"); row.classList.toggle("on",cb.checked);
+      const inp=row.querySelector("input[type=number]"); if(inp){inp.disabled=!cb.checked; if(!cb.checked) inp.value="";} updateOutTot(); preview(); };
+  });
+  $("#lmOutMulti").querySelectorAll("input[type=number]").forEach(inp=>{
+    inp.oninput=()=>{ updateOutTot(); preview(); };
+  });
+}
+function getOutSelections(){
+  const sel=[]; $("#lmOutMulti").querySelectorAll("input[type=checkbox]:checked").forEach(cb=>{
+    const k=+cb.dataset.outk, inp=$("#lmOutMulti").querySelector(`input[data-outl="${k}"]`);
+    const l=inp?parseFloat(inp.value):0;
+    sel.push({tank:k,l:l||0});
+  }); return sel;
+}
+function updateOutTot(){
+  const sel=getOutSelections(); const tot=sel.reduce((a,s)=>a+s.l,0);
+  const el=$("#lmOutTot"); if(el) el.textContent=nf(tot)+" L";
+}
 function openForm(ty,k,row){
   M.edit=row||null; $("#lmH").textContent=row?"Editează mișcarea":"Mișcare lapte";
   M.preSel=row?(row.eq?"e:"+row.eq:String(row.tank)):(typeof k==="string"?k:k?String(k):null); $("#lmAg").value=row&&row.ag?row.ag:"soda";
@@ -3940,6 +3987,12 @@ function preview(){
   if(ty==="cip"&&String($("#lmTk").value).startsWith("e:")){ const e=eqBy($("#lmTk").value.slice(2)); out.className="pt-msg ok"; out.textContent=`${e?e.name:"Vană / traseu"}: ${AG[$("#lmAg").value]}${e&&e.how==="local"?" (spălare locală)":""}.`; return; }
   if(ty==="cip"&&$("#lmAg").value==="clat"){ const i=tinfo(SB,k,Date.now()); out.className="pt-msg "+(i.level>0?"bad":"warn"); out.textContent=i.level>0?`${tk(k).name} NU e gol (${nf(i.level)} L).`:`Doar clătire: ${tk(k).name} ${i.clean?"rămâne spălat – clătirea împrospătează spălarea pentru umplere.":"NU devine curat – are nevoie de spălare cu sodă și/sau acid."}`; return; }
   if(ty==="cip"){ const i=tinfo(SB,k,Date.now()); out.className="pt-msg "+(i.level>0?"bad":"ok"); out.textContent=i.level>0?`${tk(k).name} NU e gol (${nf(i.level)} L). Golește-l înainte de spălare.`:`${tk(k).name} este gol – poate fi spălat.`; return; }
+  /* tragere multi-tanc (nou, nu editare) */
+  if(ty==="out"&&!M.edit){ const sel=getOutSelections(); if(!sel.length||sel.every(s=>!s.l)){ out.className="pt-msg"; out.textContent="Bifează rezervoarele și introdu câți litri tragi din fiecare."; return; }
+    let msg="",cls="ok"; const chk=(n,v)=>{ const c=tk(n).cap; if(v<0){ cls="bad"; msg+=`${tk(n).name}: nivel NEGATIV (${nf(v)} L) – verifică. `; } else if(v>c){ cls="bad"; msg+=`${tk(n).name}: depășește capacitatea (${nf(v)} / ${nf(c)} L). `; } else msg+=`${tk(n).name}: ${nf(base[n])} → ${nf(v)} L (${Math.round(v/c*100)}%). `; };
+    sel.filter(s=>s.l>0).forEach(s=>chk(s.tank,base[s.tank]-s.l));
+    const tot=sel.reduce((a,s)=>a+s.l,0); msg+=`\nTotal: ${nf(tot)} L spre pasteurizator.`;
+    out.className="pt-msg "+cls; out.textContent=msg; return; }
   if(!(l>=0)||$("#lmL").value===""){ out.className="pt-msg"; out.textContent="Introdu cantitatea ca să vezi nivelul de după mișcare."; return; }
   let msg="",cls="ok"; const chk=(n,v)=>{ const c=tk(n).cap; if(v<0){ cls="bad"; msg+=`${tk(n).name}: nivel NEGATIV (${nf(v)} L) – verifică. `; } else if(v>c){ cls="bad"; msg+=`${tk(n).name}: depășește capacitatea (${nf(v)} / ${nf(c)} L). `; } else msg+=`${tk(n).name}: ${nf(base[n])} → ${nf(v)} L (${Math.round(v/c*100)}%). `; };
   if(ty==="in") chk(k,base[k]+l); else if(ty==="out") chk(k,base[k]-l); else if(ty==="set") chk(k,l); else { if(k===to){ cls="bad"; msg="Alege rezervoare diferite."; } else { chk(k,base[k]-l); chk(to,base[to]+l); const a=SB.st[k], b=tinfo(SB,to,Date.now()); const fa=a.lots.length&&a.lots.every(y=>y.fat!=null)?a.lots.reduce((x,y)=>x+y.l*y.fat,0)/a.lots.reduce((x,y)=>x+y.l,0):null; if(b.level>0&&fa!=null&&b.fat!=null&&Math.abs(fa-b.fat)>0.3){ msg+=`Atenție: amesteci lapte de ${nfat(fa)}% cu lapte de ${nfat(b.fat)}% din ${tk(to).name}. `; if(cls==="ok") cls="warn"; } } }
@@ -3949,7 +4002,20 @@ function preview(){
 }
 async function saveRow(item,okMsg){ try{ await put(item); toast(okMsg); }catch(e){ toast("Nu s-a putut salva. Reîncearcă."); } }
 async function saveForm(){
-  const ty=M.ty, tv=String($("#lmTk").value), isEq=ty==="cip"&&tv.startsWith("e:"), k=isEq?0:+tv, to=+$("#lmTo").value, ts=$("#lmTs").value; if(!ts){ toast("Alege data și ora."); return; }
+  const ty=M.ty, ts=$("#lmTs").value; if(!ts){ toast("Alege data și ora."); return; }
+  /* tragere multi-tanc: salvează câte o mișcare per rezervor selectat */
+  if(ty==="out"&&!M.edit){
+    const sel=getOutSelections().filter(s=>s.l>0);
+    if(!sel.length){ toast("Bifează cel puțin un rezervor și introdu litrii."); return; }
+    const src2=$("#lmSrc2").value.trim(), who=$("#lmWho").value.trim(), note=$("#lmNote").value.trim();
+    closeM();
+    for(const s of sel){
+      await saveRow({id:uid(),type:"out",ts,tank:s.tank,l:s.l,created:Date.now(),src:src2,temp:"",at:"",who,note},"");
+    }
+    toast(sel.length===1?"Tragere înregistrată":`${sel.length} trageri înregistrate (${nf(sel.reduce((a,x)=>a+x.l,0))} L total)`);
+    return;
+  }
+  const tv=String($("#lmTk").value), isEq=ty==="cip"&&tv.startsWith("e:"), k=isEq?0:+tv, to=+$("#lmTo").value;
   let l=parseFloat($("#lmL").value); const noL=(ty==="lab"||ty==="cip");
   if(noL) l=0; else if(!(l>=0)||$("#lmL").value===""||(l===0&&ty!=="set")){ toast("Introdu cantitatea în litri."); return; }
   if(ty==="tr"&&k===to){ toast("Alege rezervoare diferite."); return; }
