@@ -696,6 +696,27 @@ nav .ti{display:none}
   nav button .ti{width:22px;height:22px}
   .toast{font-size:13.5px}
 }
+/* Telefon: reparații după verificarea pe 390px */
+@media (max-width:760px){
+  /* rezervoarele nu încăpeau pe 2 coloane și ieșeau din ecran */
+  .lm-cards{grid-template-columns:1fr!important}
+  .lm-kpis>*,.pn-grid>*,.lm-quick>*,.pj-clock>*,.tq-board>*,.tq-acts>*,.pc-add>*{min-width:0}
+  /* file: iconița lângă text, pastile scunde și egale */
+  .lm-tabs button{flex-direction:row!important;gap:6px!important;white-space:nowrap}
+  /* task-uri: 6 casete pe 3 coloane, compacte */
+  .stats{grid-template-columns:repeat(3,1fr);gap:8px}
+  .stat{padding:9px 10px;min-width:0}.stat b{font-size:18px}
+  .stat small{font-size:10px;letter-spacing:.2px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stat.sev{border-left-width:3px}
+  /* iconițe din liste: zonă de apăsare mai mare */
+  .ico{min-width:40px;min-height:40px;display:inline-grid;place-items:center}
+  .ico svg{width:19px;height:19px}
+  /* ferestre de jos: Anulează | Salvează pe un rând, text centrat */
+  .modal .foot{flex-direction:row-reverse!important}
+  .modal .foot .btn{flex:1 1 0;width:auto;justify-content:center}
+  .modal .foot .btn.pri{flex-grow:2}
+  .btn{justify-content:center}
+}
 </style>
 </head>
 <body>
