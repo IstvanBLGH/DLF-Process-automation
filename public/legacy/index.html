@@ -657,76 +657,140 @@ nav .ti{display:none}
   .tq-rgrid{grid-template-columns:repeat(3,1fr)!important}
 }
 @media (max-width:380px){ .lm-kpis,.lm-cards,.pn-grid,.lm-quick{grid-template-columns:1fr!important} .lm-act{grid-template-columns:1fr 1fr!important} }
-/* Telefon: mai aerisit, mărimi mai mici (câmpurile rămân 16px ca iOS să nu facă zoom) */
+/* ═══════ Telefon: UX pro, citibil, ușor de apăsat (48px+ touch, 14px+ text) ═══════ */
 @media (max-width:760px){
-  html,body{font-size:14px;line-height:1.5}
-  main{padding:16px 16px 28px}
-  main h2,main h3{font-size:17px;margin:20px 0 10px}
-  .brand-logo{height:32px!important}
-  .brand h1{font-size:18px}
-  /* titluri și bannere */
-  .doc-hero{padding:16px 18px!important;margin-bottom:18px!important;border-radius:16px!important}
-  .doc-t{font-size:20px!important}
-  .doc-s{font-size:12.5px!important}
-  /* spațiu între blocuri */
-  .stats,.bar{gap:10px;margin-bottom:18px}
-  .lm-kpis,.lm-cards,.pn-grid,.fh-grid,.lm-quick,.tq-board,.tq-acts{gap:12px!important}
-  .pn-grid,.lm-kpis,.lm-cards,.fh-grid{margin-bottom:20px}
-  /* carduri și cifre */
-  .stat{padding:12px 14px}.stat b{font-size:20px}.stat small{font-size:11px}
-  .lm-k b,.pn-k b{font-size:19px!important}
-  .pn-k{padding:14px 16px;gap:6px}
-  .fh-card{padding:16px!important;gap:8px}
-  .lm-q{min-height:64px;padding:12px 14px;column-gap:12px}.lm-q b{font-size:14px!important}.lm-q span{font-size:12px}
-  .lm-q em{width:34px!important;height:34px!important;font-size:17px!important}
-  .pn-s b{font-size:22px}.pn-s span{font-size:11.5px}
-  /* liste */
-  .row,.mrow,.krow,.rrow{padding:14px 14px;gap:8px 12px}
-  .ttl{font-size:14.5px}
-  .det,.meta,.num,.mono{font-size:12.5px}
-  .pill,.urg{font-size:11.5px;padding:3px 9px}
-  .chk{width:24px;height:24px}
-  .hist{font-size:12.5px}
-  /* butoane și câmpuri */
-  .btn{min-height:40px;font-size:14px;padding:8px 14px}
-  .btn.sm{min-height:32px;font-size:12.5px}
-  input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]),select{min-height:42px}
-  .f{gap:6px;margin-bottom:16px}
-  .f label{font-size:11px}
-  .seg button{min-height:36px;font-size:13px;padding:6px 12px}
-  .lm-tabs{gap:8px;margin-bottom:16px}
-  .lm-tabs button{min-height:38px!important;font-size:13.5px!important;padding:0 14px}
-  .lm-tabs button em{font-size:15px!important}
-  .ubtns button{font-size:12px}
-  /* ferestre de jos */
-  .modal .card{padding:22px 18px calc(18px + env(safe-area-inset-bottom))!important}
-  .modal .card h2{font-size:18px;margin-bottom:16px}
-  .modal .foot .btn{min-height:46px;font-size:15px}
-  /* bara de jos */
-  nav button{font-size:10px;min-height:46px}
-  nav button .ti{width:22px;height:22px}
-  .toast{font-size:13.5px}
-}
-/* Telefon: reparații după verificarea pe 390px */
-@media (max-width:760px){
-  /* rezervoarele nu încăpeau pe 2 coloane și ieșeau din ecran */
-  .lm-cards{grid-template-columns:1fr!important}
-  .lm-kpis>*,.pn-grid>*,.lm-quick>*,.pj-clock>*,.tq-board>*,.tq-acts>*,.pc-add>*{min-width:0}
-  /* file: iconița lângă text, pastile scunde și egale */
-  .lm-tabs button{flex-direction:row!important;gap:6px!important;white-space:nowrap}
-  /* task-uri: 6 casete pe 3 coloane, compacte */
-  .stats{grid-template-columns:repeat(3,1fr);gap:8px}
-  .stat{padding:9px 10px;min-width:0}.stat b{font-size:18px}
-  .stat small{font-size:10px;letter-spacing:.2px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* ── bază: font mare, spațios ── */
+  html,body{font-size:16px;line-height:1.55}
+  main{padding:16px 14px 28px}
+  main h2,main h3{font-size:19px;margin:22px 0 12px}
+  /* ── header ── */
+  .brand-logo{height:34px!important}
+  .brand h1{font-size:19px}
+  .brand-txt span{font-size:13px!important}
+  #moreBtn{width:44px;height:44px;font-size:24px}
+  /* ── titluri și bannere ── */
+  .doc-hero{padding:18px 16px!important;margin-bottom:18px!important;border-radius:16px!important;gap:10px}
+  .doc-t{font-size:22px!important;letter-spacing:-.2px}
+  .doc-s{font-size:14px!important}
+  /* ── casete statistică (3 coloane, citibile) ── */
+  .stats{grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+  .stat{padding:10px 12px;min-width:0}.stat b{font-size:20px}
+  .stat small{font-size:12px;letter-spacing:.2px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .stat.sev{border-left-width:3px}
-  /* iconițe din liste: zonă de apăsare mai mare */
-  .ico{min-width:40px;min-height:40px;display:inline-grid;place-items:center}
-  .ico svg{width:19px;height:19px}
-  /* ferestre de jos: Anulează | Salvează pe un rând, text centrat */
-  .modal .foot{flex-direction:row-reverse!important}
-  .modal .foot .btn{flex:1 1 0;width:auto;justify-content:center}
+  /* ── grile: fără overflow ── */
+  .lm-kpis,.pn-grid,.fh-grid,.lm-quick,.tq-board,.tq-acts{gap:12px!important}
+  .lm-cards{grid-template-columns:1fr!important;gap:12px!important}
+  .pn-grid,.lm-kpis,.lm-cards,.fh-grid{margin-bottom:20px}
+  .lm-kpis>*,.pn-grid>*,.lm-quick>*,.pj-clock>*,.tq-board>*,.tq-acts>*,.pc-add>*{min-width:0}
+  /* ── carduri KPI: cifre mari, etichete citibile ── */
+  .lm-k b,.pn-k b{font-size:22px!important}
+  .lm-k span,.pn-k span{font-size:12.5px}
+  .lm-k small,.pn-k small{font-size:13px}
+  .pn-k{padding:14px 16px;gap:6px}
+  .fh-card{padding:18px!important;gap:10px}
+  .fh-card b{font-size:19px}.fh-card span{font-size:14.5px}
+  .fh-card i{font-size:14px}
+  /* ── panou: cifre sumar ── */
+  .pn-s b{font-size:24px}.pn-s span{font-size:13px}
+  .pn-a b{font-size:15px}.pn-a em{font-size:18px}
+  .pn-a .pill{font-size:12.5px}
+  /* ── butoane rapide lapte: text mai mare ── */
+  .lm-q{min-height:68px;padding:12px 14px;column-gap:12px}
+  .lm-q b{font-size:15.5px!important}.lm-q span{font-size:13px}
+  .lm-q em{width:38px!important;height:38px!important;font-size:19px!important}
+  /* ── liste: text citibil ── */
+  .row,.mrow,.krow,.rrow{padding:14px 14px;gap:10px 12px}
+  .ttl{font-size:16px}
+  .det{font-size:14px;color:#4a4246}
+  .meta{font-size:14px}
+  .num,.mono{font-size:13.5px}
+  .pill,.urg{font-size:13px;padding:4px 11px;min-height:28px}
+  .hist{font-size:14px}
+  .hint{font-size:13.5px}
+  /* ── checkbox task: 44px touch target ── */
+  .chk{width:36px;height:36px;border-radius:9px;border-width:2.5px;padding:2px}
+  .chk svg{width:22px;height:22px}
+  /* ── buton înapoi Fabrică ── */
+  .fab-crumb button{min-height:44px;font-size:15px;padding:0 14px}
+  .fab-crumb{font-size:15.5px}
+  /* ── etichete KPI panou ── */
+  .pn-k span{font-size:13px}
+  /* ── etichete casete piese ── */
+  .pc-dest span,.pc-rh span{font-size:13px}
+  /* ── butoanele mici .btn.sm care apar singure (PDF etc.) ── */
+  .doc-hero .btn.sm{min-height:44px;font-size:14px}
+  .bar .btn{min-height:44px}
+  /* ── KPI casete panou: etichetele ── */
+  .pn-a{padding:12px 14px;border-radius:14px}
+  /* ── pontaj câmpuri ── */
+  .pj-c>span{font-size:13px}
+  .pj-chk{font-size:15px}
+  /* ── trasabilitate etichete prod ── */
+  .tq-list .pill{font-size:13px}
+  /* ── butoane: minim 48px, text 15px+ ── */
+  .btn{min-height:48px;font-size:15px;padding:10px 16px;border-radius:12px;justify-content:center}
+  .btn.sm{min-height:40px;font-size:14px;padding:8px 12px}
+  .btn.pri{font-size:16px}
+  /* ── iconițe edit/delete: 44px zonă de apăsare ── */
+  .ico{min-width:44px;min-height:44px;display:inline-grid;place-items:center}
+  .ico svg{width:20px;height:20px}
+  /* ── câmpuri: 48px, font 16px (iOS no-zoom) ── */
+  input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]),select{min-height:48px;border-radius:12px}
+  textarea{min-height:80px;border-radius:12px}
+  .f{gap:7px;margin-bottom:16px}
+  .f label{font-size:12.5px;letter-spacing:.3px}
+  /* ── segmente / filtre: 44px minim ── */
+  .seg button{min-height:44px;font-size:14px;padding:8px 14px}
+  .subnav button{min-height:44px;font-size:14.5px;padding:10px 8px 11px}
+  /* ── file lapte/trasabilitate: lângă text, citibile ── */
+  .lm-tabs{gap:8px;margin-bottom:16px}
+  .lm-tabs button{min-height:44px!important;font-size:14.5px!important;padding:0 14px;flex-direction:row!important;gap:6px!important;white-space:nowrap}
+  .lm-tabs button em{font-size:17px!important}
+  /* ── urgențe formular ── */
+  .ubtns{grid-template-columns:repeat(4,1fr);gap:8px}
+  .ubtns button{font-size:14px;min-height:44px;border-radius:10px}
+  /* ── butoane acțiune lapte ── */
+  .lm-act{grid-template-columns:1fr 1fr 1fr!important}
+  .lm-b{font-size:14px!important;padding:6px 10px!important;min-height:48px;border-radius:12px}
+  /* ── ferestre de jos ── */
+  .modal .card{padding:24px 18px calc(20px + env(safe-area-inset-bottom))!important}
+  .modal .card h2{font-size:21px;margin-bottom:18px}
+  .modal .foot{flex-direction:row-reverse!important;gap:10px}
+  .modal .foot .btn{flex:1 1 0;width:auto;min-height:52px;font-size:16px}
   .modal .foot .btn.pri{flex-grow:2}
-  .btn{justify-content:center}
+  /* ── bara de jos ── */
+  nav button{font-size:11px;min-height:52px;gap:3px}
+  nav button .ti{width:24px;height:24px}
+  /* ── toast ── */
+  .toast{font-size:15px;padding:12px 18px;border-radius:14px}
+  /* ── piese & comenzi ── */
+  .pc-tabs button{min-height:44px!important;font-size:14.5px!important}
+  .pc-dest button,.pc-flow button{min-height:52px;font-size:16px}
+  .pc-add button{min-height:52px;font-size:15px}
+  .pc-row b{font-size:16.5px}.pc-rb{font-size:15px}.pc-rl{font-size:14px}
+  /* ── pontaj ── */
+  .pj-day b{font-size:18px}.pj-day .btn{min-height:48px;font-size:18px}
+  .pj-add .btn{min-height:48px;font-size:15px}
+  .pj-acts li{font-size:16px}
+  /* ── trasabilitate ── */
+  .tq-rgrid{grid-template-columns:repeat(3,1fr)!important}
+  .tq-r b{font-size:16px}.tq-r span{font-size:13px}
+  .tq-u b{font-size:15px}.tq-u span,.tq-u em{font-size:13.5px}
+  .tq-scanrow input{font-size:18px}.tq-scanrow .btn{font-size:16px}
+  /* ── teste ── */
+  .ts-wrow input{font-size:26px!important}.ts-wrow .btn{font-size:17px}
+  .ts-p{font-size:15px;min-width:52px;min-height:36px}
+  .ts-tbl td{font-size:16px}
+  /* ── alerte lapte ── */
+  .lm-al b{font-size:17px}.lm-al{font-size:15px}
+  .lm-al em{font-size:26px;width:48px;height:48px;flex:0 0 48px}
+  /* ── recomandări ── */
+  .lm-rc-b b{font-size:16.5px}.lm-rc-d{font-size:15px}
+}
+@media (max-width:380px){
+  .lm-kpis,.pn-grid,.lm-quick{grid-template-columns:1fr!important}
+  .lm-act{grid-template-columns:1fr 1fr!important}
+  .stats{grid-template-columns:1fr 1fr}
 }
 </style>
 </head>
