@@ -166,7 +166,9 @@ function showLogin() {
     if (error) $("lgX")!.textContent = "Email sau parolă greșite.";
   };
   $("lgGo")!.onclick = go;
-  $("lgP")!.onkeydown = (e) => e.key === "Enter" && go();
+  $("lgP")!.onkeydown = (e) => {
+    if (e.key === "Enter") void go();
+  };
   $("lgF")!.onclick = async (e) => {
     e.preventDefault();
     const em = $("lgE")!.value.trim();
@@ -215,7 +217,9 @@ async function pinScreen(uid: string, prof: Prof) {
     launch({ uid, role: sel.role || "op", name: sel.name || "", station: true, stationName: prof.name });
   };
   $("lgGo")!.onclick = go;
-  $("lgPin")!.onkeydown = (e) => e.key === "Enter" && go();
+  $("lgPin")!.onkeydown = (e) => {
+    if (e.key === "Enter") void go();
+  };
   $("lgOut")!.onclick = (e) => {
     e.preventDefault();
     void logout();
