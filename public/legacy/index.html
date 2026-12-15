@@ -4067,7 +4067,8 @@ function preview(){
   if(spIn.length&&(ty==="in"||ty==="tr")){ const have=spOf(SB.st[spT].lots); const all=[...new Set([...have,...spIn])]; if(have.length&&all.length>1){ msg+=`ATENȚIE: amesteci lapte de ${spIn.join(" + ")} cu lapte de ${have.join(" + ")} din ${tk(spT).name}. Speciile nu se amestecă fără acordul tehnologului. `; cls="bad"; } }
   out.className="pt-msg "+cls; out.textContent=msg;
 }
-async function saveRow(item,okMsg){ try{ await put(item); toast(okMsg); }catch(e){ toast("Nu s-a putut salva. Reîncearcă."); } }
+async function saveRow(item,okMsg){ try{ await put(item); if(okMsg) toast(okMsg); return true; }catch(e){ const m=String(e&&e.message||""), rk=window.__ROLE&&window.__ROLE.role||"";
+  toast(e&&e.code==="42501"||/row-level security|permission denied/i.test(m)?`Baza de date nu permite rolului „${ROLES[rk]?.n||rk||"necunoscut"}” să scrie în Gestiune lapte. Cere administratorului să ruleze din nou supabase/schema.sql.`:"Nu s-a putut salva: "+(m||"eroare necunoscută")); return false; } }
 async function saveForm(){
   const ty=M.ty, ts=$("#lmTs").value; if(!ts){ toast("Alege data și ora."); return; }
   /* tragere multi-tanc: salvează câte o mișcare per rezervor selectat */
@@ -4077,7 +4078,7 @@ async function saveForm(){
     const src2=$("#lmSrc2").value.trim(), who=$("#lmWho").value.trim(), note=$("#lmNote").value.trim();
     closeM();
     for(const s of sel){
-      await saveRow({id:uid(),type:"out",ts,tank:s.tank,l:s.l,created:Date.now(),src:src2,temp:"",at:"",who,note},"");
+      if(!await saveRow({id:uid(),type:"out",ts,tank:s.tank,l:s.l,created:Date.now(),src:src2,temp:"",at:"",who,note},"")) return;
     }
     toast(sel.length===1?"Tragere înregistrată":`${sel.length} trageri înregistrate (${nf(sel.reduce((a,x)=>a+x.l,0))} L total)`);
     return;
