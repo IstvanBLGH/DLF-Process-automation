@@ -8,7 +8,19 @@ export async function POST(req: Request) {
       { status: 500 },
     );
   const me = await caller(req);
-  if (!me || me.role !== "admin") return Response.json({ error: "Doar administratorul poate crea conturi." }, { status: 403 });
+  if (!me)
+    return Response.json({ error: "Sesiunea a expirat. Reîncarcă pagina și încearcă din nou." }, { status: 401 });
+  if (me.role !== "admin") {
+    const hint =
+      me._why === "profil_lipsa"
+        ? ` Contul ${me.email} nu are profil în baza de date. Verifică app_config → admin_email în Supabase.`
+        : me._why === "dezactivat"
+          ? ` Contul ${me.email} este dezactivat.`
+          : me.role
+            ? ` Rolul tău curent: „${me.role}" (trebuie „admin").`
+            : ` Contul ${me.email} nu are un rol asignat.`;
+    return Response.json({ error: "Doar administratorul poate crea conturi." + hint }, { status: 403 });
+  }
   const { email, password } = (await req.json().catch(() => ({}))) as { email?: string; password?: string };
   if (!email || !password || password.length < 6)
     return Response.json({ error: "Email și parolă (minim 6 caractere) obligatorii." }, { status: 400 });
