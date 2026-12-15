@@ -18,9 +18,19 @@ export async function caller(req: Request): Promise<{ id: string; email: string;
   const adm = admin();
   const { data, error } = await adm.auth.getUser(tok);
   if (error || !data.user) return null;
-  const r = await adm.from("docs").select("data").eq("col", "users").eq("id", data.user.id).maybeSingle();
-  const d = r.data?.data as { role?: string; active?: boolean } | undefined;
-  if (!d) return { id: data.user.id, email: data.user.email ?? "", role: "", _why: "profil_lipsa" };
+  let r = await adm.from("docs").select("data").eq("col", "users").eq("id", data.user.id).maybeSingle();
+  let d = r.data?.data as { role?: string; active?: boolean } | undefined;
+  if (!d) {
+    const email = (data.user.email ?? "").toLowerCase();
+    const cfg = await adm.from("app_config").select("value").eq("key", "admin_email").maybeSingle();
+    if (cfg.data?.value && cfg.data.value.toLowerCase() === email) {
+      const prof = { name: "Director tehnic", email, role: "admin", active: true, created: Date.now() };
+      await adm.from("docs").upsert({ col: "users", id: data.user.id, data: prof }, { onConflict: "col,id" });
+      d = prof;
+    } else {
+      return { id: data.user.id, email: email, role: "", _why: "profil_lipsa" };
+    }
+  }
   if (d.active === false) return { id: data.user.id, email: data.user.email ?? "", role: "", _why: "dezactivat" };
   return { id: data.user.id, email: data.user.email ?? "", role: d.role ?? "" };
 }
