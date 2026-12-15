@@ -89,7 +89,7 @@ language sql stable security definer set search_path = public as $$
     when 'protel'     then array['admin','prod','lab']
     when 'plots'      then array['admin','prod','lab','statie']
     when 'pzer'       then array['admin','prod','lab','statie']
-    when 'lapte'      then array['admin','prod','lab','dep','statie']
+    when 'lapte'      then array['admin','prod','lab','dep','statie','dirlapte']
     when 'trUnit'     then array['admin','prod','dep','statie']
     when 'trCont'     then array['admin','prod','dep']
     when 'trFoto'     then array['admin','prod','dep','statie']
@@ -112,6 +112,8 @@ language sql stable security definer set search_path = public as $$
     when c in ('pontaj','pontajFoto')    then public.my_role() in ('admin','mgmt')
     -- Directorul general nu vede task-urile și mentenanța
     when c in ('tasks','equipment','repairs','checks') then public.my_role() in ('admin','mgmt','prod','lab','mnt','dep','statie')
+    -- Dirijorul de lapte citește doar gestiunea de lapte
+    when public.my_role() = 'dirlapte' then c = 'lapte'
     else public.my_role() in ('admin','mgmt','dg','prod','lab','mnt','dep','statie')
   end
 $$;

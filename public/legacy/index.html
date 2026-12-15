@@ -5160,8 +5160,8 @@ const ROLES={
   mnt:{n:"Mentenanță",tabs:["tasks","maint","pc","fh"],fab:["temp","doc"],home:"tasks"},
   dep:{n:"Depozit & Achiziții",tabs:["tasks","fh","pc"],fab:["lapte","tr","doc"],home:"fh"},
   op:{n:"Operator producție",tabs:["fh"],fab:["protel","tr","ts","doc"],home:"fh"},
+  dirlapte:{n:"Dirijor lapte",tabs:["fh"],fab:["lapte"],home:"lapte"},
 };
-const OPROLES=["op","prod","lab","mnt","dep"];
 const myRole=()=>ROLES[(window.__ROLE&&window.__ROLE.role)||"admin"]||ROLES.op;
 const canFab=k=>myRole().fab.includes(k);
 function applyRole(){ const R=myRole(), vercel=!!window.__VERCEL;
@@ -5221,35 +5221,27 @@ return {render};
 
 /* ================= UTILIZATORI (doar pe Vercel/Firebase) ================= */
 const US=(()=>{
-const S={U:[],O:[],started:false};
+const S={U:[],started:false};
 const RN=k=>ROLES[k]?.n||(k==="statie"?"Tabletă stație (operatori cu PIN)":k);
-async function hash(id,pin){ const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(id+":"+pin)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""); }
+const roleList=k=>[...Object.keys(ROLES),...(k&&!ROLES[k]?[k]:[])];
 function start(){ if(S.started||mode!=="db") return; S.started=true;
-  db.collection("users").onSnapshot(s=>{ S.U=s.docs.map(d=>({id:d.id,...d.data()})); rr(); },()=>{});
-  db.collection("operators").onSnapshot(s=>{ S.O=s.docs.map(d=>({id:d.id,...d.data()})); rr(); },()=>{}); }
+  db.collection("users").onSnapshot(s=>{ S.U=s.docs.map(d=>({id:d.id,...d.data()})); rr(); },()=>{}); }
 function rr(){ if(!$("#tab-us").hidden) render(); }
 const roleOpts=(sel,list)=>list.map(k=>`<option value="${k}" ${sel===k?"selected":""}>${RN(k)}</option>`).join("");
 function render(){ start(); const el=$("#tab-us");
   if(mode!=="db"){ el.innerHTML=`<div class="empty">Administrarea utilizatorilor funcționează în versiunea instalată pe Vercel (Firebase).</div>`; return; }
-  el.innerHTML=`<div class="doc-hero"><div><div class="doc-t">Utilizatori și roluri</div><div class="doc-s">Conturi personale (email + parolă) și operatori cu PIN pe tabletele din stații</div></div></div>
+  el.innerHTML=`<div class="doc-hero"><div><div class="doc-t">Utilizatori și roluri</div><div class="doc-s">Fiecare persoană intră de pe telefonul ei, cu email și parolă</div></div></div>
   <div class="panel"><div class="ptitle" style="display:flex;align-items:center">Conturi <button class="btn pri" style="margin-left:auto" data-us="new">＋ Cont nou</button></div>
-    <div class="hint" style="margin-bottom:8px">Pentru o tabletă fixă într-o stație (presă, ambalare…) creezi un cont cu rolul <b>Tabletă stație</b>; pe ea, fiecare operator se identifică apoi cu PIN-ul lui.</div>
-    <div style="overflow-x:auto"><table class="tt"><tr><th>Nume</th><th>Email</th><th>Rol</th><th>Activ</th><th></th></tr>${S.U.sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(u=>`<tr><td><b>${esc(u.name||"")}</b></td><td>${esc(u.email||"")}</td><td><select data-ur="${u.id}" ${u.id===window.__ROLE?.uid?"disabled":""}>${roleOpts(u.role,[...Object.keys(ROLES).filter(k=>k!=="op"),"statie"])}</select></td><td><input type="checkbox" data-ua="${u.id}" ${u.active!==false?"checked":""} ${u.id===window.__ROLE?.uid?"disabled":""}></td><td><button class="btn sm" data-us="reset" data-e="${esc(u.email||"")}">Resetare parolă</button></td></tr>`).join("")}</table></div></div>
-  <div class="panel"><div class="ptitle" style="display:flex;align-items:center">Operatori cu PIN (tablete în stații) <button class="btn pri" style="margin-left:auto" data-us="onew">＋ Operator</button></div>
-    ${S.O.length?`<table class="tt"><tr><th>Nume</th><th>Rol</th><th>Activ</th><th></th></tr>${S.O.sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(o=>`<tr><td><b>${esc(o.name)}</b></td><td>${RN(o.role)}</td><td>${o.active!==false?"da":"nu"}</td><td><button class="btn sm" data-us="oedit" data-i="${o.id}">✎</button></td></tr>`).join("")}</table>`:`<div class="empty">Niciun operator. Adaugă operatorii care lucrează pe tabletele din stații.</div>`}</div>
+    <div style="overflow-x:auto"><table class="tt"><tr><th>Nume</th><th>Email</th><th>Rol</th><th>Activ</th><th></th></tr>${S.U.sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(u=>`<tr><td><b>${esc(u.name||"")}</b></td><td>${esc(u.email||"")}</td><td><select data-ur="${u.id}" ${u.id===window.__ROLE?.uid?"disabled":""}>${roleOpts(u.role,roleList(u.role))}</select></td><td><input type="checkbox" data-ua="${u.id}" ${u.active!==false?"checked":""} ${u.id===window.__ROLE?.uid?"disabled":""}></td><td><button class="btn sm" data-us="reset" data-e="${esc(u.email||"")}">Resetare parolă</button></td></tr>`).join("")}</table></div></div>
   <div class="panel"><div class="ptitle">Ce vede fiecare rol</div><table class="tt"><tr><th>Rol</th><th>Pagini</th><th>Module Fabrică</th></tr>${Object.entries(ROLES).map(([k,r])=>`<tr><td><b>${r.n}</b>${r.ro?' <span class="pill u3">doar vizualizare</span>':""}</td><td class="hint">${r.tabs.map(t=>({pn:"Panou",tasks:"Task-uri",maint:"Mentenanță",fh:"Fabrică",pc:"Piese",pj:"Pontaj",us:"Utilizatori"}[t])).join(", ")}</td><td class="hint">${r.fab.map(f=>({temp:"Temperaturi",protel:"PROTEL",lapte:"Lapte",tr:"Trasabilitate",ts:"Teste",doc:"Documentație"}[f])).join(", ")}</td></tr>`).join("")}</table></div>`; }
 function modal(h,body,ok){ $("#mdTr .card").className="card"; $("#mdTr .card").innerHTML=`<h2>${h}</h2>${body}<div class="foot"><button class="btn pri" id="usOk" style="margin-right:auto">Salvează</button><button class="btn" data-close>Anulează</button></div>`; $("#mdTr .card [data-close]").onclick=closeM; openM("#mdTr"); $("#usOk").onclick=ok; }
-function fNew(){ modal("Cont nou",`<div class="f"><label>Nume</label><input id="unN"></div><div class="f2"><div class="f"><label>Email</label><input id="unE" type="email"></div><div class="f"><label>Parolă inițială (min. 6)</label><input id="unP" type="text"></div></div><div class="f"><label>Rol</label><select id="unR">${roleOpts("prod",[...Object.keys(ROLES).filter(k=>k!=="op"),"statie"])}</select></div>`,async()=>{
+function fNew(){ modal("Cont nou",`<div class="f"><label>Nume</label><input id="unN"></div><div class="f2"><div class="f"><label>Email</label><input id="unE" type="email"></div><div class="f"><label>Parolă inițială (min. 6)</label><input id="unP" type="text"></div></div><div class="f"><label>Rol</label><select id="unR">${roleOpts("op",Object.keys(ROLES))}</select></div>`,async()=>{
   const name=$("#unN").value.trim(), email=$("#unE").value.trim(), pass=$("#unP").value, role=$("#unR").value; if(!name||!email||pass.length<6){ toast("Completează numele, emailul și o parolă de min. 6 caractere."); return; }
   try{ const uid=await window.__fbAdmin.createUser(email,pass); await db.collection("users").doc(uid).set({name,email,role,active:true,created:Date.now()}); closeM(); toast(`Cont creat: ${name} (${RN(role)})`); }
   catch(e){ const m=String(e&&e.message||""); if(e&&e.code==="auth/email-already-in-use"||/already.*(registered|exists)/i.test(m)) toast("Emailul are deja cont.");
     else toast(m||"Nu s-a putut crea contul."); } }); }
-function fOp(o){ const n=!o; o=o||{id:"o_"+uid(),name:"",role:"op",active:true};
-  modal(n?"Operator nou":"Editează operatorul",`<div class="f"><label>Nume</label><input id="uoN" value="${esc(o.name)}"></div><div class="f2"><div class="f"><label>Rol</label><select id="uoR">${roleOpts(o.role,OPROLES)}</select></div><div class="f"><label>PIN (4–6 cifre)${n?"":" – gol = neschimbat"}</label><input id="uoP" inputmode="numeric" maxlength="6"></div></div><label class="pj-chk"><input type="checkbox" id="uoA" ${o.active!==false?"checked":""}> Activ</label>`,async()=>{
-  const name=$("#uoN").value.trim(), pin=$("#uoP").value.trim(); if(!name){ toast("Scrie numele."); return; } if((n||pin)&&!/^\d{4,6}$/.test(pin)){ toast("PIN-ul are 4–6 cifre."); return; }
-  const x={...o,name,role:$("#uoR").value,active:$("#uoA").checked}; if(pin) x.pin=await hash(o.id,pin); const {id,...b}=x; await db.collection("operators").doc(id).set(b); closeM(); toast("Operator salvat"); }); }
 $("#tab-us").addEventListener("click",async e=>{ const b=e.target.closest("[data-us]"); if(!b) return; const a=b.dataset.us;
-  if(a==="new") fNew(); else if(a==="onew") fOp(); else if(a==="oedit") fOp(S.O.find(o=>o.id===b.dataset.i));
+  if(a==="new") fNew();
   else if(a==="reset"){ try{ await window.__fbAdmin.resetPass(b.dataset.e); toast("Email de resetare trimis la "+b.dataset.e); }catch(err){ toast("Nu s-a putut trimite emailul."); } } });
 $("#tab-us").addEventListener("change",async e=>{ const t=e.target;
   if(t.dataset.ur){ await db.collection("users").doc(t.dataset.ur).update({role:t.value}).then(()=>toast("Rol schimbat")).catch(()=>toast("Nu s-a putut schimba rolul.")); }

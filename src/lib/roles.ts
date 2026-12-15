@@ -1,6 +1,6 @@
 // Aceleași roluri ca în aplicația clasică (ROLES din legacy/index.html).
 // `fab` = modulele de fabrică la care rolul are acces.
-export type RoleKey = "admin" | "mgmt" | "dg" | "prod" | "lab" | "mnt" | "dep" | "op";
+export type RoleKey = "admin" | "mgmt" | "dg" | "prod" | "lab" | "mnt" | "dep" | "op" | "dirlapte";
 export type ModKey = "temp" | "protel" | "lapte" | "tr" | "ts" | "doc";
 
 export const ROLES: Record<RoleKey, { n: string; fab: ModKey[]; ro?: boolean }> = {
@@ -13,6 +13,7 @@ export const ROLES: Record<RoleKey, { n: string; fab: ModKey[]; ro?: boolean }> 
   mnt: { n: "Mentenanță", fab: ["temp", "doc"] },
   dep: { n: "Depozit & Achiziții", fab: ["lapte", "tr", "doc"] },
   op: { n: "Operator producție", fab: ["protel", "tr", "ts", "doc"] },
+  dirlapte: { n: "Dirijor lapte", fab: ["lapte"] },
 };
 
 export type Profile = {
