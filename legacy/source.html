@@ -1344,7 +1344,8 @@ function closeM(){ document.querySelectorAll(".modal.open").forEach(m=>m.classLi
 document.querySelectorAll(".modal").forEach(m=>{ m.addEventListener("click",e=>{ if(e.target===m||e.target.hasAttribute("data-close")) closeM(); }); });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") closeM(); });
 let confirmCb=null;
-function ask(msg,cb){ $("#cMsg").textContent=msg; confirmCb=cb; openM("#mdC"); }
+// ok = textul butonului de confirmare (implicit „Șterge”)
+function ask(msg,cb,ok){ $("#cMsg").textContent=msg; $("#cOk").textContent=ok||"Șterge"; confirmCb=cb; openM("#mdC"); }
 $("#cOk").onclick=()=>{ closeM(); if(confirmCb) confirmCb(); confirmCb=null; };
 
 // urgency buttons in task modal
@@ -3884,7 +3885,8 @@ function render(){
 }
 function alertsHTML(R,link){ if(!R||!R.alerts||!R.alerts.length) return "";
   return `<div class="lm-alerts">${R.alerts.map(a=>`<div class="lm-al ${a.k}"><em>${a.ic}</em><div><b>${esc(a.t)}</b><div>${esc(a.d)}</div><div class="lm-al-a">➜ ${esc(a.a)}</div></div>${link?`<button class="lm-b" data-lm="sub" data-v="std">Vezi planul</button>`:""}</div>`).join("")}</div>`; }
-const canReset=()=>["admin","lab","prod"].includes((window.__ROLE&&window.__ROLE.role)||"admin");
+// resetarea rezervoarelor: doar directorul (admin), nu operatorii
+const canReset=()=>((window.__ROLE&&window.__ROLE.role)||"admin")==="admin";
 const isAdm=()=>((window.__ROLE&&window.__ROLE.role)||"admin")==="admin";
 function stocHTML(S,C){
   const now=Date.now(), total=TKS.reduce((a,t)=>a+S.lv[t.n],0), capT=TKS.reduce((a,t)=>a+t.cap,0);
@@ -4121,9 +4123,9 @@ $("#tab-lapte").addEventListener("click",async ev=>{ const b=ev.target.closest("
   else if(a==="step"){ const s=M.plan&&M.plan.steps[+b.dataset.i]; if(!s) return; b.disabled=true; await saveRow({id:uid(),ts:nowTs(),created:Date.now(),src:"",temp:"",at:"",who:"",note:"",...s.act},"Pas înregistrat"); }
   else if(a==="lab"){ const f=parseFloat($("#lmLabFat").value); const R=M.plan; if(isNaN(f)){ toast("Introdu grăsimea măsurată."); return; } await saveRow({id:uid(),type:"lab",ts:nowTs(),tank:R.tg,l:0,fat:f,milk:"",created:Date.now(),src:"",temp:"",at:"",who:"",note:"Analiză standardizare"},"Analiză salvată – planul s-a recalculat"); }
   else if(a==="mark"){ const R=M.plan; await saveRow({id:uid(),type:"lab",ts:nowTs(),tank:R.tg,l:0,fat:Math.round(R.Fcur*100)/100,milk:"std",created:Date.now(),src:"",temp:"",at:"",who:"",note:"Marcat standardizat"},"Lot marcat ca standardizat"); }
-  else if(a==="rst"){ const k=+b.dataset.k; ask(`Resetez ${tk(k).name} la 0 L? Conținutul actual (${nf(Math.max(0,M.last?M.last.lv[k]:0))} L) se scoate din evidență; resetarea rămâne în registru.`,()=>saveRow({id:uid(),type:"set",ts:nowTs(),tank:k,l:0,milk:"",fat:"",created:Date.now(),src:"",temp:"",at:"",who:window.__ROLE?.name||"",note:"Reset rezervor"},`${tk(k).name} resetat la 0 L`)); }
-  else if(a==="rstall") ask("Resetez TOATE rezervoarele la 0 L? Resetarea rămâne în registru.",async()=>{ for(const t of TKS) await saveRow({id:uid(),type:"set",ts:nowTs(),tank:t.n,l:0,milk:"",fat:"",created:Date.now()+t.n,src:"",temp:"",at:"",who:window.__ROLE?.name||"",note:"Reset general"},"Rezervoare resetate"); });
-  else if(a==="wipe") ask(`Ștergi DEFINITIV toate cele ${M.rows.length} mișcări de lapte (registru, analize, spălări)? Nu se poate anula – fă întâi un Backup.`,()=>setTimeout(()=>ask("Ești sigur? Ultima confirmare: se șterge tot istoricul de lapte.",async()=>{ const ids=M.rows.map(r=>r.id); let n=0; for(const id of ids){ try{ await remove(id); n++; }catch(e){} } toast(`Istoric șters – ${n} mișcări`); render(); }),250));
+  else if(a==="rst"){ if(!canReset()) return; const k=+b.dataset.k; ask(`Sigur vrei să resetezi ${tk(k).name} la 0 L? Conținutul actual (${nf(Math.max(0,M.last?M.last.lv[k]:0))} L) se scoate din evidență; resetarea rămâne în registru.`,()=>saveRow({id:uid(),type:"set",ts:nowTs(),tank:k,l:0,milk:"",fat:"",created:Date.now(),src:"",temp:"",at:"",who:window.__ROLE?.name||"",note:"Reset rezervor"},`${tk(k).name} resetat la 0 L`),"Da, resetează"); }
+  else if(a==="rstall"){ if(!canReset()) return; ask("Sigur vrei să resetezi TOATE rezervoarele la 0 L? Resetarea rămâne în registru.",()=>setTimeout(()=>ask("Ultima confirmare: toate rezervoarele trec la 0 L. Continui?",async()=>{ for(const t of TKS) await saveRow({id:uid(),type:"set",ts:nowTs(),tank:t.n,l:0,milk:"",fat:"",created:Date.now()+t.n,src:"",temp:"",at:"",who:window.__ROLE?.name||"",note:"Reset general"},"Rezervoare resetate"); },"Da, resetează tot"),250),"Da, resetează"); }
+  else if(a==="wipe"&&isAdm()) ask(`Ștergi DEFINITIV toate cele ${M.rows.length} mișcări de lapte (registru, analize, spălări)? Nu se poate anula – fă întâi un Backup.`,()=>setTimeout(()=>ask("Ești sigur? Ultima confirmare: se șterge tot istoricul de lapte.",async()=>{ const ids=M.rows.map(r=>r.id); let n=0; for(const id of ids){ try{ await remove(id); n++; }catch(e){} } toast(`Istoric șters – ${n} mișcări`); render(); }),250));
   else if(a==="pdf"||a==="print") pdf(a==="print"); });
 
 async function pdf(pr){
@@ -4145,20 +4147,107 @@ async function pdf(pr){
       body:[...R.steps.map((s,i)=>[i+1,s.txt,[s.why,s.how].filter(Boolean).join(" · "),""]),[R.steps.length+1,"Amestecă ≥ 15 min și ia proba de grăsime","Grăsime măsurată: ________ %",""]],columnStyles:{0:{cellWidth:9,halign:"center"},1:{cellWidth:62},2:{cellWidth:"auto"},3:{cellWidth:18}},styles:{...tbl.styles,minCellHeight:11}});
     if(R.srcs.length) doc.autoTable({startY:doc.lastAutoTable.finalY+5,margin:{left:14,right:14,bottom:18},...tbl,head:[["Sursă","Tip","Grăsime","Litri","Vechime la folosire","Utilizabil"]],body:R.srcs.map(s=>["R"+s.n,s.kind,s.fat!=null?nfat(s.fat)+"%":"",nf(s.level)+" L",hAge(s.ageH),s.exp>0?nf(s.exp)+" L prea vechi":nf(s.usable)+" L"])});
     footer(doc); PRINT=pr; await deliver(doc,"Plan-standardizare.pdf"); return; }
+  // ---------- Registru lapte: raport colorat, ușor de citit ----------
   const per=M.per==="all"?"toată perioada":M.per==="1"?"azi":"ultimele "+M.per+" zile";
-  header(doc,"Registru lapte și rezervoare",`Rezervoare 1–4 · ${per} · ${fmt(iso(today()))}`);
-  const tot=TKS.reduce((a,t)=>a+S.lv[t.n],0), capT=TKS.reduce((a,t)=>a+t.cap,0);
-  doc.autoTable({startY:30,margin:{left:14,right:14,bottom:18},...tbl,head:[["Rezervor","Conținut","Nivel acum","Umplere","Vechime","Spălare"]],
-    body:[...TKS.map(t=>{ const i=tinfo(S,t.n,now); return [t.name+(t.cool?" (răcire)":""),i.type?MT[i.type].l+(i.fat!=null?" "+nfat(i.fat)+"%":""):"gol",nf(i.level)+" L",Math.round(i.level/t.cap*100)+"%",i.ageH!=null?hAge(i.ageH):"",i.level>0?"în uz":i.clean?"spălat "+hAge(i.cipH):"nespălat"]; }),["TOTAL","",nf(tot)+" L",Math.round(tot/capT*100)+"%","",""]],
-    didParseCell:d=>{ if(d.section==="body"&&d.row.index===TKS.length) d.cell.styles.fontStyle="bold"; }});
+  const W=210, L=14, R=14, CW=W-L-R;
+  const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+  const mixW=(c,k)=>c.map(v=>Math.round(v+(255-v)*k));
+  // o culoare pentru fiecare fel de mișcare
+  const K={in:{l:"PRIMIRE",c:[46,125,50],d:"lapte primit de la cisternă"},out:{l:"TRAGERE",c:[230,108,0],d:"lapte tras spre pasteurizator"},tr:{l:"TRANSFER",c:[21,101,192],d:"mutat între rezervoare"},
+    set:{l:"INVENTAR",c:[84,110,122],d:"nivel real corectat"},rst:{l:"RESET",c:[198,40,40],d:"rezervor pus la 0 L"},lab:{l:"ANALIZĂ",c:[123,31,162],d:"grăsime / pH de la laborator"},cip:{l:"SPĂLARE",c:[0,131,143],d:"CIP rezervor, vană, traseu"}};
+  const kOf=r=>r.type==="set"&&/^Reset/i.test(r.note||"")?"rst":r.type;
+  const BR=[112,12,48], INK=[29,35,33], MUT=[104,113,109];
+  const sec=(n,t,y)=>{ doc.setFillColor(...BR); doc.roundedRect(L,y-4.6,7,7,1.5,1.5,"F"); doc.setFont("DV","bold"); doc.setFontSize(10); doc.setTextColor(255); doc.text(String(n),L+3.5,y+0.4,{align:"center"});
+    doc.setFontSize(12); doc.setTextColor(...INK); doc.text(t,L+10,y+0.6); doc.setDrawColor(...BR); doc.setLineWidth(0.4); doc.line(L+10+doc.getTextWidth(t)+3,y-0.6,W-R,y-0.6); return y+5; };
+  const room=(y,h)=>{ if(y+h>280){ doc.addPage(); return 16; } return y; };
+
+  // antet
+  doc.setFillColor(...BR); doc.rect(0,0,W,32,"F"); doc.setFillColor(...mixW(BR,0.25)); doc.rect(0,32,W,1.6,"F");
+  doc.setFont("DV","bold"); doc.setFontSize(19); doc.setTextColor(255); doc.text("Registru lapte și rezervoare",L,15);
+  doc.setFont("DV","normal"); doc.setFontSize(10); doc.setTextColor(245,220,230); doc.text(`Gestiune lapte · ${per} · tipărit ${fTs(nowTs())}`,L,23);
+  const fl=[M.ftank?tk(M.ftank).name:"",M.fty!=="all"?"doar "+TY[M.fty].l.toLowerCase():""].filter(Boolean).join(" · ");
+  if(fl){ doc.setFontSize(8.5); const w=doc.getTextWidth("Filtru: "+fl)+8; doc.setFillColor(255); doc.roundedRect(W-R-w,10,w,7,2,2,"F"); doc.setTextColor(...BR); doc.text("Filtru: "+fl,W-R-w+4,14.8); }
+
   const rows=periodRows(S.sorted).filter(r=>(!M.ftank||r.tank===M.ftank||r.to===M.ftank)&&(M.fty==="all"||r.type===M.fty));
-  let iT=0,oT=0; rows.forEach(r=>{ if(r.type==="in") iT+=+r.l; if(r.type==="out") oT+=+r.l; });
-  const y=doc.lastAutoTable.finalY+8; doc.setFont("DV","bold"); doc.setFontSize(10.5); doc.setTextColor(29,35,33); doc.text(`Mișcări (${rows.length}) · intrat ${nf(iT)} L · ieșit ${nf(oT)} L`,14,y);
-  doc.autoTable({startY:y+3,margin:{left:14,right:14,bottom:18},...tbl,head:[["Data / ora","Tip","De unde → unde","Lapte","Litri","Vechime","Nivel după","Detalii"]],
-    body:rows.map(r=>{ const a=S.after.get(r.id)||{}, m=S.meta.get(r.id); const fl=r.type==="in"?`Cisternă → R${r.tank}`:r.type==="out"?`R${r.tank} → pasteurizator`:r.type==="tr"?`R${r.tank} → R${r.to}`:r.eq?(eqBy(r.eq)?.name||"Vană / traseu"):"R"+r.tank;
-      return [fTs(r.ts),TY[r.type].l,fl,milkTxt(r,m),r.type==="lab"||r.type==="cip"?"":(r.type==="in"?"+":r.type==="out"?"-":"")+nf(r.l),m&&m.age!=null&&r.type!=="in"&&r.type!=="lab"?hAge(m.age):"",r.type==="lab"||r.type==="cip"?"":r.type==="tr"?`R${r.tank}: ${nf(a[r.tank])} / R${r.to}: ${nf(a[r.to])}`:nf(a[r.tank])+" L",details(r)]; }),
-    styles:{...tbl.styles,fontSize:7.6},columnStyles:{0:{cellWidth:24},1:{cellWidth:15},2:{cellWidth:26},3:{cellWidth:22},4:{cellWidth:14,halign:"right"},5:{cellWidth:14},6:{cellWidth:26,halign:"right"},7:{cellWidth:"auto"}}});
-  footer(doc); PRINT=pr; await deliver(doc,"Registru-lapte.pdf");
+  const cnt={}, lit={}; Object.keys(K).forEach(k=>{ cnt[k]=0; lit[k]=0; });
+  rows.forEach(r=>{ const k=kOf(r); cnt[k]++; lit[k]+=Number(r.l)||0; });
+  const tot=TKS.reduce((a,t)=>a+S.lv[t.n],0), capT=TKS.reduce((a,t)=>a+t.cap,0);
+
+  // cifre mari
+  let y=42; const KP=[["STOC ACUM",nf(tot)+" L",`${Math.round(tot/capT*100)}% din ${nf(capT)} L`,BR],["PRIMIT",`+${nf(lit.in)} L`,`${cnt.in} primiri`,K.in.c],["TRAS",`-${nf(lit.out)} L`,`${cnt.out} trageri`,K.out.c],["TRANSFERAT",nf(lit.tr)+" L",`${cnt.tr} transferuri`,K.tr.c],["ANALIZE · SPĂLĂRI",`${cnt.lab} · ${cnt.cip}`,`${cnt.set+cnt.rst} inventare / reset`,K.lab.c]];
+  const g=3, bw=(CW-g*(KP.length-1))/KP.length, bh=21;
+  KP.forEach(([t,v,s,c],i)=>{ const x=L+i*(bw+g); doc.setFillColor(...mixW(c,0.9)); doc.setDrawColor(...mixW(c,0.6)); doc.setLineWidth(0.3); doc.roundedRect(x,y,bw,bh,2,2,"FD"); doc.setFillColor(...c); doc.rect(x,y+2,1.4,bh-4,"F");
+    doc.setFont("DV","bold"); doc.setFontSize(7); doc.setTextColor(...c); doc.text(t,x+4,y+5.5); doc.setFontSize(13); doc.setTextColor(...INK); doc.text(v,x+4,y+13); doc.setFont("DV","normal"); doc.setFontSize(7); doc.setTextColor(...MUT); doc.text(s,x+4,y+18); });
+  y+=bh+11;
+
+  // 1. rezervoarele acum
+  y=sec(1,"Rezervoarele acum",y);
+  const tRows=TKS.map(t=>{ const i=tinfo(S,t.n,now); return {t,i,p:Math.max(0,Math.min(100,i.level/t.cap*100))}; });
+  doc.autoTable({startY:y,margin:{left:L,right:R,bottom:18},...tbl,head:[["Rezervor","Conținut","Nivel acum","Umplere","Vechime","Spălare"]],
+    body:[...tRows.map(({t,i})=>[t.name+(t.cool?" (răcire)":""),i.type?MT[i.type].l+(i.fat!=null?" "+nfat(i.fat)+"%":""):"gol",nf(i.level)+" L","",i.ageH!=null?hAge(i.ageH):"—",i.level>0?"în uz":i.clean?"spălat "+hAge(i.cipH):"NESPĂLAT"]),["TOTAL","",nf(tot)+" L","",""," "]],
+    styles:{...tbl.styles,fontSize:9,cellPadding:2.4,valign:"middle"},alternateRowStyles:{},headStyles:{...tbl.headStyles,fillColor:BR,fontSize:8.5},
+    columnStyles:{0:{cellWidth:30,fontStyle:"bold"},1:{cellWidth:32},2:{cellWidth:26,halign:"right",fontStyle:"bold"},3:{cellWidth:44},4:{cellWidth:22},5:{cellWidth:"auto"}},
+    didParseCell:d=>{ if(d.section!=="body") return; const tr=tRows[d.row.index];
+      if(!tr){ d.cell.styles.fontStyle="bold"; d.cell.styles.fillColor=[240,232,236]; return; }
+      if(d.column.index===0){ d.cell.styles.textColor=hex(tr.t.c); d.cell.styles.cellPadding={left:4,top:2.4,bottom:2.4,right:2}; }
+      if(d.column.index===1&&tr.i.type){ d.cell.styles.fillColor=hex(MT[tr.i.type].c); }
+      if(d.column.index===5&&d.cell.raw==="NESPĂLAT"){ d.cell.styles.textColor=[198,40,40]; d.cell.styles.fontStyle="bold"; } },
+    didDrawCell:d=>{ if(d.section!=="body") return; const tr=tRows[d.row.index], c=d.cell;
+      if(d.column.index===0&&tr){ doc.setFillColor(...hex(tr.t.c)); doc.rect(c.x,c.y,1.6,c.height,"F"); }
+      if(d.column.index===3){ const p=tr?tr.p:Math.max(0,Math.min(100,tot/capT*100)), col=tr?(p>90?[230,108,0]:hex(tr.t.c)):BR, bx=c.x+2, by=c.y+c.height/2-2, bwid=c.width-16;
+        doc.setFillColor(232,234,229); doc.roundedRect(bx,by,bwid,4,1.2,1.2,"F"); if(p>0){ doc.setFillColor(...col); doc.roundedRect(bx,by,Math.max(2.4,bwid*p/100),4,1.2,1.2,"F"); }
+        doc.setFont("DV","bold"); doc.setFontSize(8); doc.setTextColor(...INK); doc.text(Math.round(p)+"%",c.x+c.width-2,c.y+c.height/2+1.2,{align:"right"}); } }});
+  y=doc.lastAutoTable.finalY+10;
+
+  // 2. rezumat pe rezervor
+  y=room(y,50); y=sec(2,"Ce s-a întâmplat în fiecare rezervor",y);
+  const PT=TKS.filter(t=>!M.ftank||t.n===M.ftank).map(t=>{ const o={t,in:0,out:0,ti:0,to:0,lab:0,cip:0};
+    rows.forEach(r=>{ const l=Number(r.l)||0; if(r.type==="in"&&r.tank===t.n) o.in+=l; else if(r.type==="out"&&r.tank===t.n) o.out+=l; else if(r.type==="tr"){ if(r.tank===t.n) o.to+=l; if(r.to===t.n) o.ti+=l; } else if(r.type==="lab"&&r.tank===t.n) o.lab++; else if(r.type==="cip"&&r.tank===t.n&&!r.eq) o.cip++; }); return o; });
+  const PC=[null,K.in.c,K.out.c,K.tr.c,K.tr.c,K.lab.c,K.cip.c];
+  doc.autoTable({startY:y,margin:{left:L,right:R,bottom:18},...tbl,head:[["Rezervor","Primit","Tras","Transfer intrat","Transfer ieșit","Analize","Spălări"]],
+    body:PT.map(o=>[o.t.name,o.in?"+"+nf(o.in)+" L":"—",o.out?"-"+nf(o.out)+" L":"—",o.ti?"+"+nf(o.ti)+" L":"—",o.to?"-"+nf(o.to)+" L":"—",o.lab||"—",o.cip||"—"]),
+    styles:{...tbl.styles,fontSize:9,cellPadding:2.2,halign:"center",valign:"middle"},alternateRowStyles:{},
+    columnStyles:{0:{halign:"left",fontStyle:"bold",cellWidth:30}},
+    didParseCell:d=>{ const c=PC[d.column.index]; if(d.section==="head"&&c){ d.cell.styles.fillColor=c; d.cell.styles.halign="center"; }
+      if(d.section==="body"){ if(c&&d.cell.raw!=="—"){ d.cell.styles.textColor=c; d.cell.styles.fontStyle="bold"; d.cell.styles.fillColor=mixW(c,0.92); } if(d.column.index===0) d.cell.styles.textColor=hex(PT[d.row.index].t.c); } }});
+  y=doc.lastAutoTable.finalY+10;
+
+  // 3. mișcările, numerotate, grupate pe zile
+  y=room(y,40); y=sec(3,`Toate mișcările (${rows.length})`,y);
+  // legenda culorilor
+  doc.setFontSize(7.6); let lx=L; const lg=Object.keys(K).filter(k=>cnt[k]||k==="in"||k==="out");
+  lg.forEach(k=>{ const t=K[k].l, w=doc.getTextWidth(t)+6; if(lx+w>W-R){ lx=L; y+=6; } doc.setFillColor(...K[k].c); doc.roundedRect(lx,y-2.6,w,4.8,1.2,1.2,"F"); doc.setFont("DV","bold"); doc.setTextColor(255); doc.text(t,lx+3,y+0.8); lx+=w+2.5; });
+  y+=6;
+  const ZI=["Duminică","Luni","Marți","Miercuri","Joi","Vineri","Sâmbătă"];
+  const body=[], meta=[]; let day="", nr=0;
+  const dayTot=d=>{ let i=0,o=0; rows.forEach(r=>{ if(r.ts.slice(0,10)===d){ if(r.type==="in") i+=+r.l||0; if(r.type==="out") o+=+r.l||0; } }); return [i,o]; };
+  rows.forEach(r=>{ const d=r.ts.slice(0,10);
+    if(d!==day){ day=d; const [i,o]=dayTot(d), dt=new Date(d+"T12:00");
+      body.push([{content:`${ZI[dt.getDay()]}, ${fmt(d)}`+(i||o?`      primit +${nf(i)} L   ·   tras -${nf(o)} L`:""),colSpan:8}]); meta.push(null); }
+    const a=S.after.get(r.id)||{}, m=S.meta.get(r.id), k=kOf(r);
+    const fl=r.type==="in"?`Cisternă → R${r.tank}`:r.type==="out"?`R${r.tank} → pasteurizator`:r.type==="tr"?`R${r.tank} → R${r.to}`:r.eq?(eqBy(r.eq)?.name||"Vană / traseu"):"R"+r.tank;
+    const lt=r.type==="lab"||r.type==="cip"?"":(r.type==="in"?"+":r.type==="out"?"-":"")+nf(r.l)+" L";
+    const aft=r.type==="lab"||r.type==="cip"?"":r.type==="tr"?`R${r.tank}: ${nf(a[r.tank])}\nR${r.to}: ${nf(a[r.to])}`:nf(a[r.tank])+" L";
+    const ex=[m&&m.age!=null&&r.type!=="in"&&r.type!=="lab"?"vechime "+hAge(m.age):"",details(r)].filter(Boolean).join(" · ");
+    body.push([String(++nr),r.ts.slice(11,16),K[k].l,fl,milkTxt(r,m),lt,aft,ex]); meta.push(k); });
+  if(!rows.length){ body.push([{content:"Nicio mișcare în perioada aleasă.",colSpan:8}]); meta.push(null); }
+  doc.autoTable({startY:y,margin:{left:L,right:R,bottom:18},...tbl,head:[["Nr.","Ora","Ce","De unde → unde","Lapte","Litri","Nivel după","Detalii"]],body,
+    styles:{...tbl.styles,fontSize:8,cellPadding:{top:1.9,bottom:1.9,left:1.8,right:1.8},valign:"middle",lineColor:[255,255,255],lineWidth:0.35},alternateRowStyles:{},
+    headStyles:{...tbl.headStyles,fillColor:INK},rowPageBreak:"avoid",
+    columnStyles:{0:{cellWidth:9,halign:"center",fontStyle:"bold"},1:{cellWidth:12.5},2:{cellWidth:20,halign:"center",fontStyle:"bold",fontSize:7},3:{cellWidth:29},4:{cellWidth:20.5},5:{cellWidth:18,halign:"right",fontStyle:"bold"},6:{cellWidth:22,halign:"right"},7:{cellWidth:"auto",fontSize:7.4}},
+    didParseCell:d=>{ if(d.section!=="body") return; const k=meta[d.row.index];
+      if(!k){ d.cell.styles.fillColor=[240,232,236]; d.cell.styles.textColor=BR; d.cell.styles.fontStyle="bold"; d.cell.styles.fontSize=8.6; d.cell.styles.halign="left"; d.cell.styles.cellPadding={top:2.6,bottom:2.2,left:3,right:2}; return; }
+      const c=K[k].c; d.cell.styles.fillColor=mixW(c,0.9);
+      if(d.column.index===2){ d.cell.styles.fillColor=c; d.cell.styles.textColor=255; }
+      if(d.column.index===0||d.column.index===5) d.cell.styles.textColor=c; },
+    didDrawCell:d=>{ if(d.section==="body"&&!meta[d.row.index]&&d.column.index===0){ doc.setFillColor(...BR); doc.rect(d.cell.x,d.cell.y,1.6,d.cell.height,"F"); } }});
+
+  // subsol colorat
+  const n=doc.getNumberOfPages();
+  for(let i=1;i<=n;i++){ doc.setPage(i); doc.setDrawColor(...BR); doc.setLineWidth(0.5); doc.line(L,285,W-R,285);
+    doc.setFont("DV","normal"); doc.setFontSize(8); doc.setTextColor(...MUT); doc.text(`Registru lapte · ${per} · tipărit ${fmt(iso(today()))}`,L,290);
+    doc.setFont("DV","bold"); doc.setTextColor(...BR); doc.text(`Pagina ${i} / ${n}`,W-R,290,{align:"right"}); }
+  PRINT=pr; await deliver(doc,"Registru-lapte.pdf");
 }
 return {render,start,alerts:()=>{ if(!M.rows.length) return []; const out=[]; try{ const S=sim(M.rows),C=cfg(); recs(S,C).filter(r=>r.p==="c").forEach(r=>out.push({sev:1,mod:"lapte",t:r.t,d:r.d})); const R=plan(S,C); (R.alerts||[]).forEach(a=>out.push({sev:a.k==="order"?1:2,mod:"lapte",t:a.t,d:a.d})); }catch(e){} return out; },kpi:()=>{ if(!M.rows.length) return null; const S=sim(M.rows), tot=TKS.reduce((a,t)=>a+S.lv[t.n],0), cap=TKS.reduce((a,t)=>a+t.cap,0); return {tot,cap}; },stat:()=>{ try{ const S=sim(M.rows), tot=TKS.reduce((a,t)=>a+S.lv[t.n],0), cap=TKS.reduce((a,t)=>a+t.cap,0); return M.rows.length?`${Math.round(tot).toLocaleString("ro-RO")} L în stoc · ${Math.round(tot/cap*100)}%`:"nicio mișcare încă"; }catch(e){ return ""; } }};
 })();
@@ -5230,7 +5319,7 @@ function render(){ start(); const el=$("#tab-us");
   if(mode!=="db"){ el.innerHTML=`<div class="empty">Administrarea utilizatorilor funcționează în versiunea instalată pe Vercel (Firebase).</div>`; return; }
   el.innerHTML=`<div class="doc-hero"><div><div class="doc-t">Utilizatori și roluri</div><div class="doc-s">Fiecare persoană intră de pe telefonul ei, cu email și parolă</div></div></div>
   <div class="panel"><div class="ptitle" style="display:flex;align-items:center">Conturi <button class="btn pri" style="margin-left:auto" data-us="new">＋ Cont nou</button></div>
-    <div style="overflow-x:auto"><table class="tt"><tr><th>Nume</th><th>Email</th><th>Rol</th><th>Activ</th><th></th></tr>${S.U.sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(u=>`<tr><td><b>${esc(u.name||"")}</b></td><td>${esc(u.email||"")}</td><td><select data-ur="${u.id}" ${u.id===window.__ROLE?.uid?"disabled":""}>${roleOpts(u.role,roleList(u.role))}</select></td><td><input type="checkbox" data-ua="${u.id}" ${u.active!==false?"checked":""} ${u.id===window.__ROLE?.uid?"disabled":""}></td><td><button class="btn sm" data-us="reset" data-e="${esc(u.email||"")}">Resetare parolă</button></td></tr>`).join("")}</table></div></div>
+    <div style="overflow-x:auto"><table class="tt"><tr><th>Nume</th><th>Email</th><th>Rol</th><th>Activ</th><th></th></tr>${S.U.sort((a,b)=>String(a.name).localeCompare(String(b.name))).map(u=>`<tr><td><b>${esc(u.name||"")}</b></td><td>${esc(u.email||"")}</td><td><select data-ur="${u.id}" ${u.id===window.__ROLE?.uid?"disabled":""}>${roleOpts(u.role,roleList(u.role))}</select></td><td><input type="checkbox" data-ua="${u.id}" ${u.active!==false?"checked":""} ${u.id===window.__ROLE?.uid?"disabled":""}></td><td style="white-space:nowrap"><button class="btn sm" data-us="name" data-id="${u.id}">✎ Nume</button> <button class="btn sm" data-us="reset" data-e="${esc(u.email||"")}">Resetare parolă</button></td></tr>`).join("")}</table></div></div>
   <div class="panel"><div class="ptitle">Ce vede fiecare rol</div><table class="tt"><tr><th>Rol</th><th>Pagini</th><th>Module Fabrică</th></tr>${Object.entries(ROLES).map(([k,r])=>`<tr><td><b>${r.n}</b>${r.ro?' <span class="pill u3">doar vizualizare</span>':""}</td><td class="hint">${r.tabs.map(t=>({pn:"Panou",tasks:"Task-uri",maint:"Mentenanță",fh:"Fabrică",pc:"Piese",pj:"Pontaj",us:"Utilizatori"}[t])).join(", ")}</td><td class="hint">${r.fab.map(f=>({temp:"Temperaturi",protel:"PROTEL",lapte:"Lapte",tr:"Trasabilitate",ts:"Teste",doc:"Documentație"}[f])).join(", ")}</td></tr>`).join("")}</table></div>`; }
 function modal(h,body,ok){ $("#mdTr .card").className="card"; $("#mdTr .card").innerHTML=`<h2>${h}</h2>${body}<div class="foot"><button class="btn pri" id="usOk" style="margin-right:auto">Salvează</button><button class="btn" data-close>Anulează</button></div>`; $("#mdTr .card [data-close]").onclick=closeM; openM("#mdTr"); $("#usOk").onclick=ok; }
 function fNew(){ modal("Cont nou",`<div class="f"><label>Nume</label><input id="unN"></div><div class="f2"><div class="f"><label>Email</label><input id="unE" type="email"></div><div class="f"><label>Parolă inițială (min. 6)</label><input id="unP" type="text"></div></div><div class="f"><label>Rol</label><select id="unR">${roleOpts("op",Object.keys(ROLES))}</select></div>`,async()=>{
@@ -5238,9 +5327,17 @@ function fNew(){ modal("Cont nou",`<div class="f"><label>Nume</label><input id="
   try{ const uid=await window.__fbAdmin.createUser(email,pass); await db.collection("users").doc(uid).set({name,email,role,active:true,created:Date.now()}); closeM(); toast(`Cont creat: ${name} (${RN(role)})`); }
   catch(e){ const m=String(e&&e.message||""); if(e&&e.code==="auth/email-already-in-use"||/already.*(registered|exists)/i.test(m)) toast("Emailul are deja cont.");
     else toast(m||"Nu s-a putut crea contul."); } }); }
+function fName(id){ const u=S.U.find(x=>x.id===id); if(!u) return;
+  modal("Schimbă numele",`<div class="f"><label>Nume afișat în aplicație</label><input id="unNm" value="${esc(u.name||"")}"></div><div class="hint">${esc(u.email||"")} · ${esc(RN(u.role))}</div>`,async()=>{
+    const name=$("#unNm").value.trim(); if(!name){ toast("Scrie un nume."); return; } if(name===(u.name||"")){ closeM(); return; }
+    try{ await db.collection("users").doc(id).update({name}); if(window.__ROLE&&window.__ROLE.uid===id) window.__ROLE.name=name; closeM(); toast(`Nume schimbat: ${name}`); }
+    catch(err){ toast("Nu s-a putut schimba numele."); } });
+  setTimeout(()=>{ const i=$("#unNm"); if(i){ i.focus(); i.select(); i.onkeydown=ev=>{ if(ev.key==="Enter") $("#usOk").click(); }; } },50); }
 $("#tab-us").addEventListener("click",async e=>{ const b=e.target.closest("[data-us]"); if(!b) return; const a=b.dataset.us;
   if(a==="new") fNew();
-  else if(a==="reset"){ try{ await window.__fbAdmin.resetPass(b.dataset.e); toast("Email de resetare trimis la "+b.dataset.e); }catch(err){ toast("Nu s-a putut trimite emailul."); } } });
+  else if(a==="name") fName(b.dataset.id);
+  else if(a==="reset"){ const em=b.dataset.e; if(!em){ toast("Contul nu are email."); return; }
+    ask(`Sigur vrei să trimiți email de resetare a parolei la ${em}? Persoana își va alege o parolă nouă din link-ul primit.`,async()=>{ try{ await window.__fbAdmin.resetPass(em); toast("Email de resetare trimis la "+em); }catch(err){ toast("Nu s-a putut trimite emailul."); } },"Da, trimite"); } });
 $("#tab-us").addEventListener("change",async e=>{ const t=e.target;
   if(t.dataset.ur){ await db.collection("users").doc(t.dataset.ur).update({role:t.value}).then(()=>toast("Rol schimbat")).catch(()=>toast("Nu s-a putut schimba rolul.")); }
   else if(t.dataset.ua){ await db.collection("users").doc(t.dataset.ua).update({active:t.checked}).then(()=>toast(t.checked?"Cont activat":"Cont dezactivat")).catch(()=>{}); } });
