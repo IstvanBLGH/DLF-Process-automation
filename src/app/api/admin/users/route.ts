@@ -12,8 +12,9 @@ export async function POST(req: Request) {
     return Response.json({ error: "Sesiunea a expirat. Reîncarcă pagina și încearcă din nou." }, { status: 401 });
   if (me.role !== "admin") {
     const sql = `În Supabase → SQL Editor rulează: insert into app_config (key,value) values ('admin_email','${me.email}') on conflict (key) do update set value=excluded.value; apoi reîncarcă pagina.`;
-    const hint =
-      me._why === "admin_email_lipsa"
+    const hint = me._why?.startsWith("app_config_inaccesibil")
+      ? ` Tabelul app_config nu poate fi citit (${me._why.split(": ")[1] ?? "eroare"}). Probabil schema.sql nu a fost rulată complet în acest proiect Supabase – rulează tot fișierul supabase/schema.sql în SQL Editor.`
+      : me._why === "admin_email_lipsa"
         ? ` Nu există rândul admin_email în app_config. ${sql}`
         : me._why === "admin_email_default"
           ? ` admin_email este încă valoarea implicită din schema.sql. ${sql}`

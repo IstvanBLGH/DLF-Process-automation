@@ -28,7 +28,13 @@ export async function caller(req: Request): Promise<{ id: string; email: string;
       await adm.from("docs").upsert({ col: "users", id: data.user.id, data: prof }, { onConflict: "col,id" });
       d = prof;
     } else {
-      const why = !admEmail ? "admin_email_lipsa" : admEmail === "completeaza@email.ro" ? "admin_email_default" : "admin_email_altul";
+      const why = cfg.error
+        ? `app_config_inaccesibil: ${cfg.error.message}`
+        : !admEmail
+          ? "admin_email_lipsa"
+          : admEmail === "completeaza@email.ro"
+            ? "admin_email_default"
+            : "admin_email_altul";
       return { id: data.user.id, email, role: "", _why: why };
     }
   }
