@@ -225,13 +225,29 @@ async function pinScreen(uid: string, prof: Prof) {
 window.__VERCEL = true;
 window.__fbAdmin = {
   createUser: async (email, password) => {
-    const tok = (await sb.auth.getSession()).data.session?.access_token ?? "";
-    const r = await fetch((window.API_BASE || "") + "/api/admin/users", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
-      body: JSON.stringify({ email, password }),
-    });
-    const j = (await r.json().catch(() => ({}))) as { uid?: string; error?: string };
+    async function freshToken() {
+      let s = (await sb.auth.getSession()).data.session;
+      if (!s || (s.expires_at && s.expires_at - Math.floor(Date.now() / 1000) < 30)) {
+        const { data } = await sb.auth.refreshSession();
+        s = data.session;
+      }
+      return s?.access_token ?? "";
+    }
+    async function attempt(tok: string) {
+      const r = await fetch((window.API_BASE || "") + "/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
+        body: JSON.stringify({ email, password }),
+      });
+      return { r, j: (await r.json().catch(() => ({}))) as { uid?: string; error?: string } };
+    }
+    let tok = await freshToken();
+    let { r, j } = await attempt(tok);
+    if ((r.status === 401 || r.status === 403) && tok) {
+      const { data } = await sb.auth.refreshSession();
+      tok = data.session?.access_token ?? "";
+      if (tok) ({ r, j } = await attempt(tok));
+    }
     if (!r.ok || !j.uid) throw new Error(j.error || "Nu am putut crea contul");
     return j.uid;
   },
