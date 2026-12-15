@@ -11,14 +11,19 @@ export async function POST(req: Request) {
   if (!me)
     return Response.json({ error: "Sesiunea a expirat. Reîncarcă pagina și încearcă din nou." }, { status: 401 });
   if (me.role !== "admin") {
+    const sql = `În Supabase → SQL Editor rulează: insert into app_config (key,value) values ('admin_email','${me.email}') on conflict (key) do update set value=excluded.value; apoi reîncarcă pagina.`;
     const hint =
-      me._why === "profil_lipsa"
-        ? ` Contul ${me.email} nu are profil în baza de date. Verifică app_config → admin_email în Supabase.`
-        : me._why === "dezactivat"
-          ? ` Contul ${me.email} este dezactivat.`
-          : me.role
-            ? ` Rolul tău curent: „${me.role}" (trebuie „admin").`
-            : ` Contul ${me.email} nu are un rol asignat.`;
+      me._why === "admin_email_lipsa"
+        ? ` Nu există rândul admin_email în app_config. ${sql}`
+        : me._why === "admin_email_default"
+          ? ` admin_email este încă valoarea implicită din schema.sql. ${sql}`
+          : me._why === "admin_email_altul"
+            ? ` admin_email este setat pe alt cont decât ${me.email}. ${sql}`
+            : me._why === "dezactivat"
+              ? ` Contul ${me.email} este dezactivat.`
+              : me.role
+                ? ` Rolul tău curent: „${me.role}" (trebuie „admin").`
+                : ` Contul ${me.email} nu are un rol asignat.`;
     return Response.json({ error: "Doar administratorul poate crea conturi." + hint }, { status: 403 });
   }
   const { email, password } = (await req.json().catch(() => ({}))) as { email?: string; password?: string };
