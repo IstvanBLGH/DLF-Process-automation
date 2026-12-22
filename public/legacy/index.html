@@ -3542,13 +3542,29 @@ const tk=n=>TKS[n-1];
 // Vane, trasee și pasteurizator de spălat. Se pot adăuga / redenumi / scoate din „Recomandări”.
 // Se salvează în aceeași colecție „lapte”, ca documente cu type:"eq" (nu sunt mișcări de lapte).
 const DEF_EQ=[
-  {id:"eq_v1",type:"eq",name:"Vană deschisă 1",how:"CIP",every:24,ord:1},
-  {id:"eq_v2",type:"eq",name:"Vană deschisă 2",how:"CIP",every:24,ord:2},
-  {id:"eq_v3",type:"eq",name:"Vană deschisă 3",how:"CIP",every:24,ord:3},
+  // vanele deschise 1–3 nu se spală separat: se spală doar circuitul lor, unul singur (păstrează id-ul eq_v1)
+  {id:"eq_v1",type:"eq",name:"Circuit vane deschise",how:"CIP",every:24,ord:1},
+  {id:"eq_trv",type:"eq",name:"Traseu lapte spre vane",how:"CIP",every:24,ord:2},
   {id:"eq_vo",type:"eq",name:"Vană dublă O",how:"CIP",every:24,ord:4},
   {id:"eq_vd",type:"eq",name:"Vană mare Donido VAT",how:"CIP",every:24,ord:5},
   {id:"eq_past",type:"eq",name:"Pasteurizator",how:"local",every:24,ord:6},
+  {id:"eq_sep",type:"eq",name:"Separator de coagul",how:"CIP",every:24,ord:7},
+  {id:"eq_serp",type:"eq",name:"Serpentină lungă",how:"CIP",every:24,ord:8},
 ];
+// Actualizare unică a listei deja salvate în bază (o face contul de director, o singură dată):
+// vanele deschise 2 și 3 ies din listă, vana 1 devine „Circuit vane deschise”, se adaugă traseele noi.
+let eqMigOn=false;
+async function eqMigrate(){
+  if(eqMigOn||!M.eq.length||["eq_trv","eq_sep","eq_serp"].every(id=>M.eq.some(e=>e.id===id))) return;
+  if(((window.__ROLE&&window.__ROLE.role)||"admin")!=="admin") return;
+  eqMigOn=true;
+  try{
+    const by=id=>M.eq.find(e=>e.id===id);
+    const v1=by("eq_v1"); if(v1&&v1.name==="Vană deschisă 1") await put({...v1,name:"Circuit vane deschise"});
+    for(const id of ["eq_v2","eq_v3"]){ const e=by(id); if(e&&e.active!==false&&/^Vană deschisă [23]$/.test(e.name||"")) await put({...e,active:false}); }
+    for(const id of ["eq_trv","eq_sep","eq_serp"]) if(!by(id)) await put({...DEF_EQ.find(d=>d.id===id)});
+  }catch(e){} finally{ eqMigOn=false; }
+}
 const AG={soda:"Sodă",acid:"Acid",sa:"Sodă + acid",clat:"Doar clătire"};
 const HOW={CIP:"CIP",local:"spălare locală"};
 const eqAll=()=>(M.eq&&M.eq.length?M.eq:DEF_EQ).slice().sort((a,b)=>(a.ord||0)-(b.ord||0));
@@ -3565,7 +3581,7 @@ function start(){
   if(mode==="db"){ db.collection("lapte").onSnapshot(s=>{ split(s.docs.map(d=>({id:d.id,...d.data()}))); rr(); },()=>{}); }
   else { try{ M.all=JSON.parse(localStorage.getItem(LSK)||"[]"); }catch(e){ M.all=[]; } split(M.all); rr(); }
 }
-function split(all){ M.eq=all.filter(r=>r.type==="eq"); M.rows=all.filter(r=>r.type!=="eq"); }
+function split(all){ M.eq=all.filter(r=>r.type==="eq"); M.rows=all.filter(r=>r.type!=="eq"); setTimeout(eqMigrate,0); }
 async function put(item){
   const {id,...body}=item;
   if(mode==="db"){ await db.collection("lapte").doc(id).set(body); return; }
