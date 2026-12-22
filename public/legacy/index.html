@@ -4064,14 +4064,17 @@ function openForm(ty,k,row){
   $("#lmTemp").value=row&&row.temp!=null?row.temp:""; $("#lmAt").value=row&&row.at!=null?row.at:""; $("#lmWho").value=row?row.who||"":(window.__ROLE?.name||""); $("#lmNote").value=row?row.note||"":"";
   $("#lmMilk").value=row&&row.milk?row.milk:(ty==="lab"?"":"int"); $("#lmFat").value=row&&row.fat!==""&&row.fat!=null?row.fat:""; $("#lmSince").value=row?row.since||"":""; $("#lmPh").value=row&&row.ph!==""&&row.ph!=null?row.ph:"";
   $("#lmDel").hidden=!row; setType(row?row.type:ty); openM("#mdMilk"); }
+// starea unui rezervor la data/ora aleasă în formular, fără mișcările de după (spălare introdusă retroactiv)
+function cipAt(k){ const ts=String($("#lmTs").value||nowTs()), ex=M.edit&&M.edit.id;
+  const SB=sim(M.rows.filter(r=>r.id!==ex&&String(r.ts)<=ts)); const t=new Date(ts).getTime(); return tinfo(SB,k,isNaN(t)?Date.now():t); }
 function preview(){
   const l=parseFloat($("#lmL").value), ty=M.ty, k=+$("#lmTk").value, to=+$("#lmTo").value, S=M.last||sim(M.rows); const out=$("#lmPrev");
   const SB=M.edit?sim(M.rows.filter(r=>r.id!==M.edit.id)):S, base=SB.lv;
   if(ty==="lab"){ const f=parseFloat($("#lmFat").value), ph=parseFloat($("#lmPh").value), C=cfg(); const i=tinfo(SB,k,Date.now()); const low=!isNaN(ph)&&ph<C.phMin; out.className="pt-msg"+(i.level>0&&low?" bad":"");
     out.textContent=i.level>0?`${tk(k).name}: acum ${nf(i.level)} L${i.fat!=null?` la ${nfat(i.fat)}%`:""}${i.ageH!=null?`, lapte de ${hAge(i.ageH)}`:""}. ${isNaN(f)&&isNaN(ph)?"Introdu grăsimea și/sau pH-ul măsurat.":[!isNaN(f)?"Grăsime: "+nfat(f)+"%":"",!isNaN(ph)?"pH: "+nph(ph)+(low?` – SUB ${nph(C.phMin)}: nu se amestecă, sună tehnologul.`:" – bun."):""].filter(Boolean).join(" · ")}`:`${tk(k).name} este gol – nu are ce analiza.`; return; }
   if(ty==="cip"&&String($("#lmTk").value).startsWith("e:")){ const e=eqBy($("#lmTk").value.slice(2)); out.className="pt-msg ok"; out.textContent=`${e?e.name:"Vană / traseu"}: ${AG[$("#lmAg").value]}${e&&e.how==="local"?" (spălare locală)":""}.`; return; }
-  if(ty==="cip"&&$("#lmAg").value==="clat"){ const i=tinfo(SB,k,Date.now()); out.className="pt-msg "+(i.level>0?"bad":"warn"); out.textContent=i.level>0?`${tk(k).name} NU e gol (${nf(i.level)} L).`:`Doar clătire: ${tk(k).name} ${i.clean?"rămâne spălat – clătirea împrospătează spălarea pentru umplere.":"NU devine curat – are nevoie de spălare cu sodă și/sau acid."}`; return; }
-  if(ty==="cip"){ const i=tinfo(SB,k,Date.now()); out.className="pt-msg "+(i.level>0?"bad":"ok"); out.textContent=i.level>0?`${tk(k).name} NU e gol (${nf(i.level)} L). Golește-l înainte de spălare.`:`${tk(k).name} este gol – poate fi spălat.`; return; }
+  if(ty==="cip"&&$("#lmAg").value==="clat"){ const i=cipAt(k); out.className="pt-msg "+(i.level>0?"bad":"warn"); out.textContent=i.level>0?`${tk(k).name} NU e gol (${nf(i.level)} L).`:`Doar clătire: ${tk(k).name} ${i.clean?"rămâne spălat – clătirea împrospătează spălarea pentru umplere.":"NU devine curat – are nevoie de spălare cu sodă și/sau acid."}`; return; }
+  if(ty==="cip"){ const i=cipAt(k), past=String($("#lmTs").value)<nowTs(); out.className="pt-msg "+(i.level>0?"bad":"ok"); out.textContent=i.level>0?`${tk(k).name} NU era gol la ora aleasă (${nf(i.level)} L). Golește-l înainte de spălare sau alege ora la care s-a spălat.`:`${tk(k).name} era gol la ora aleasă – ${past?"spălarea se trece în registru la ora aceea, înaintea mișcărilor de după.":"poate fi spălat."}`; return; }
   /* tragere multi-tanc (nou, nu editare) */
   if(ty==="out"&&!M.edit){ const sel=getOutSelections(); if(!sel.length||sel.every(s=>!s.l)){ out.className="pt-msg"; out.textContent="Bifează rezervoarele și introdu câți litri tragi din fiecare."; return; }
     let msg="",cls="ok"; const chk=(n,v)=>{ const c=tk(n).cap; if(v<0){ cls="bad"; msg+=`${tk(n).name}: nivel NEGATIV (${nf(v)} L) – verifică. `; } else if(v>c){ cls="bad"; msg+=`${tk(n).name}: depășește capacitatea (${nf(v)} / ${nf(c)} L). `; } else msg+=`${tk(n).name}: ${nf(base[n])} → ${nf(v)} L (${Math.round(v/c*100)}%). `; };
@@ -4109,7 +4112,7 @@ async function saveForm(){
   const ph=$("#lmPh").value===""?"":Number($("#lmPh").value);
   if(ph!==""&&!(ph>=4&&ph<=8)){ toast("pH-ul trebuie să fie între 4 și 8."); return; }
   if(ty==="lab"&&fat===""&&ph===""){ toast("Introdu grăsimea și/sau pH-ul măsurat."); return; }
-  if(ty==="cip"&&!isEq){ const SB=sim(M.edit?M.rows.filter(r=>r.id!==M.edit.id):M.rows); if(tinfo(SB,k,Date.now()).level>0){ toast("Rezervorul nu este gol – golește-l înainte de spălare."); return; } }
+  if(ty==="cip"&&!isEq){ const lv=cipAt(k).level; if(lv>0){ toast(`La ${fTs(ts)} rezervorul nu era gol (${nf(lv)} L). Alege ora la care s-a făcut spălarea.`); return; } }
   const v=x=>x===""?"":Number(x);
   const item={id:M.edit?M.edit.id:uid(),type:ty,ts,tank:k,l,created:M.edit?M.edit.created:Date.now(),
     src:(ty==="in"?$("#lmSrc").value:ty==="out"?$("#lmSrc2").value:"").trim(),temp:ty==="in"?v($("#lmTemp").value):"",at:ty==="in"?v($("#lmAt").value):"",who:$("#lmWho").value.trim(),note:$("#lmNote").value.trim()};
@@ -4121,7 +4124,7 @@ async function saveForm(){
   closeM(); await saveRow(item,M.edit?"Mișcare actualizată":"Mișcare înregistrată");
 }
 $("#lmTy").onclick=e=>{ const b=e.target.closest("button"); if(b) setType(b.dataset.t); };
-["#lmL","#lmTk","#lmTo","#lmFat","#lmMilk","#lmPh","#lmAg"].forEach(s=>{ $(s).addEventListener("input",preview); $(s).addEventListener("change",preview); });
+["#lmL","#lmTk","#lmTo","#lmFat","#lmMilk","#lmPh","#lmAg","#lmTs"].forEach(s=>{ $(s).addEventListener("input",preview); $(s).addEventListener("change",preview); });
 $("#lmSave").onclick=saveForm;
 $("#lmDel").onclick=()=>{ const r=M.edit; closeM(); if(r) ask("Ștergi această mișcare?",()=>remove(r.id)); };
 
