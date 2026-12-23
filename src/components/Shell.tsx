@@ -3,17 +3,21 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useAuth } from "./AuthProvider";
-import { ROLES } from "@/lib/roles";
+import { ROLES, can, hasLegacy, type ModKey, type Profile } from "@/lib/roles";
 
-const NAV = [
+type NavItem = { href: string; label: string; icon: ReactNode; external?: boolean; mod?: ModKey; legacy?: boolean };
+const ALL_NAV: NavItem[] = [
   { href: "/", label: "Fabrică", icon: <path d="M3 21V10l6 3.5V10l6 3.5V5h6v16H3Z" /> },
-  { href: "/teste/burduf", label: "Teste", icon: <path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3M7 15h10" /> },
-  { href: "/clasic", label: "Completă", icon: <path d="M4 5h16v14H4zM4 9h16M8 5v4" />, external: true },
+  { href: "/stoc", label: "Stoc", mod: "stoc", icon: <path d="M3 8l9-5 9 5v11l-9 5-9-5V8Zm0 0 9 5 9-5M12 13v11" /> },
+  { href: "/teste/burduf", label: "Teste", mod: "ts", icon: <path d="M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3M7 15h10" /> },
+  { href: "/clasic", label: "Completă", legacy: true, icon: <path d="M4 5h16v14H4zM4 9h16M8 5v4" />, external: true },
 ];
+const navFor = (p: Profile | null) => ALL_NAV.filter((n) => (!n.mod || can(p, n.mod)) && (!n.legacy || hasLegacy(p)));
 
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { profile, logout } = useAuth();
+  const NAV = navFor(profile);
   const active = (h: string) => (h === "/" ? path === "/" : path.startsWith(h.split("/").slice(0, 2).join("/")));
 
   return (
@@ -69,7 +73,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       {/* Bara de jos, stil iOS (doar pe telefon) */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-black/10 bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
-        <div className="mx-auto grid max-w-md grid-cols-3">
+        <div className="mx-auto grid max-w-md" style={{ gridTemplateColumns: `repeat(${NAV.length}, minmax(0, 1fr))` }}>
           {NAV.map((n) => {
             const on = !n.external && active(n.href);
             const cls = `flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[11px] font-medium ${on ? "text-brand" : "text-muted"}`;

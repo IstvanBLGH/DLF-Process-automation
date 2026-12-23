@@ -79,7 +79,11 @@ $$;
 -- Cine poate SCRIE în fiecare colecție (aceleași reguli ca înainte)
 create or replace function public.can_write(c text) returns boolean
 language sql stable security definer set search_path = public as $$
-  select public.my_role() = any (case c
+  select case
+  -- Stoc produs finit: editează directorul de producție, directorul general și fondatorul
+  when c = 'stoc' then public.my_role() in ('admin','dirprod','dg','fondator')
+  -- Directorul de producție și șeful de schimb scriu peste tot ca Producție
+  else (case when public.my_role() in ('dirprod','sef') then 'prod' else public.my_role() end) = any (case c
     when 'tasks'      then array['admin','prod','lab','mnt','dep']
     when 'equipment'  then array['admin','mnt']
     when 'repairs'    then array['admin','mnt']
@@ -103,18 +107,23 @@ language sql stable security definer set search_path = public as $$
     when 'pCfg'       then array['admin','mnt','dep']
     else array['admin']                       -- users, operators, pontaj, colecții noi
   end)
+  end
 $$;
 
 create or replace function public.can_read(c text, doc_id text) returns boolean
 language sql stable security definer set search_path = public as $$
   select case
-    when c = 'users'                     then doc_id = auth.uid()::text or public.my_role() in ('admin','mgmt')
-    when c in ('pontaj','pontajFoto')    then public.my_role() in ('admin','mgmt')
+    when c = 'users'                     then doc_id = auth.uid()::text or public.my_role() in ('admin','mgmt','fondator')
+    when c in ('pontaj','pontajFoto')    then public.my_role() in ('admin','mgmt','fondator')
+    -- Stocul: îl văd și șefii de schimb, vânzările și logistica (doar citire)
+    when c = 'stoc' then public.my_role() in ('admin','dirprod','dg','fondator','sef','vanz','log')
+    -- Vânzările și logistica nu văd altceva
+    when public.my_role() in ('vanz','log') then false
     -- Directorul general nu vede task-urile și mentenanța
-    when c in ('tasks','equipment','repairs','checks') then public.my_role() in ('admin','mgmt','prod','lab','mnt','dep','statie')
+    when c in ('tasks','equipment','repairs','checks') then public.my_role() in ('admin','mgmt','fondator','prod','dirprod','sef','lab','mnt','dep','statie')
     -- Dirijorul de lapte citește doar gestiunea de lapte
     when public.my_role() = 'dirlapte' then c = 'lapte'
-    else public.my_role() in ('admin','mgmt','dg','prod','lab','mnt','dep','statie')
+    else public.my_role() in ('admin','mgmt','fondator','dg','prod','dirprod','sef','lab','mnt','dep','statie')
   end
 $$;
 

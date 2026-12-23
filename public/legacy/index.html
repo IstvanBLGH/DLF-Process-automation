@@ -5270,6 +5270,11 @@ const ROLES={
   dep:{n:"Depozit & Achiziții",tabs:["tasks","fh","pc"],fab:["lapte","tr","doc"],home:"fh"},
   op:{n:"Operator producție",tabs:["fh"],fab:["protel","tr","ts","doc"],home:"fh"},
   dirlapte:{n:"Dirijor lapte",tabs:["fh"],fab:["lapte"],home:"lapte"},
+  fondator:{n:"Fondator",tabs:["pn","tasks","maint","fh","pc"],fab:["temp","protel","lapte","tr","ts","doc"],home:"pn",ro:true},
+  dirprod:{n:"Director producție",tabs:["tasks","fh"],fab:["protel","tr","ts","lapte","temp","doc"],home:"fh"},
+  sef:{n:"Șef de schimb",tabs:["tasks","fh"],fab:["protel","tr","ts","lapte","temp","doc"],home:"fh"},
+  vanz:{n:"Director vânzări",tabs:["fh"],fab:[],home:"fh",ro:true},
+  log:{n:"Logistică",tabs:["fh"],fab:[],home:"fh",ro:true},
 };
 const myRole=()=>ROLES[(window.__ROLE&&window.__ROLE.role)||"admin"]||ROLES.op;
 const canFab=k=>myRole().fab.includes(k);

@@ -6,6 +6,7 @@ import { can, type ModKey } from "@/lib/roles";
 // Hub-ul „Fabrică”: modulele mutate în React se deschid aici,
 // restul se deschid încă din aplicația clasică (/legacy).
 const MODS: { k: ModKey; t: string; d: string; e: string; href: string; ready?: boolean }[] = [
+  { k: "stoc", t: "Stoc produs finit", d: "Loturi pe gestiuni, expirări", e: "📦", href: "/stoc", ready: true },
   { k: "ts", t: "Teste – burduf", d: "Cântărire pe clase, tară, media țintă", e: "🧀", href: "/teste/burduf", ready: true },
   { k: "lapte", t: "Gestiune lapte", d: "Rezervoare, registru, standardizare", e: "🥛", href: "/legacy/index.html#m=lapte" },
   { k: "tr", t: "Trasabilitate", d: "QR, locații, statistici", e: "🏷️", href: "/legacy/index.html#m=tr" },
