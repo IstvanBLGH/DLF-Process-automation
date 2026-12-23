@@ -16,6 +16,26 @@ type View = "prod" | "lot";
 const byExp = (a: StocRow, b: StocRow) => (a.exp || "9999").localeCompare(b.exp || "9999") || a.prod.localeCompare(b.prod);
 const RANK: Record<ExpState, number> = { bad: 0, soon: 1, ok: 2, none: 3 };
 
+/** Culorile pentru cele trei stări: expirat (roșu), expiră curând (portocaliu), OK (verde). */
+const TONE: Record<ExpState, { card: string; bar: string; chip: string; label: string; line: string }> = {
+  bad: {
+    card: "border-bad/50 bg-bad-soft",
+    bar: "bg-bad",
+    chip: "bg-bad text-white",
+    label: "Expirat",
+    line: "bg-bad-soft shadow-[inset_4px_0_0_var(--color-bad)]",
+  },
+  soon: {
+    card: "border-warn/50 bg-warn-soft",
+    bar: "bg-warn",
+    chip: "bg-warn text-white",
+    label: `Expiră în ${SOON_DAYS} zile`,
+    line: "bg-warn-soft shadow-[inset_4px_0_0_var(--color-warn)]",
+  },
+  ok: { card: "border-good/35", bar: "bg-good", chip: "bg-good-soft text-good", label: "OK", line: "shadow-[inset_4px_0_0_var(--color-good)]" },
+  none: { card: "", bar: "bg-line", chip: "bg-black/5 text-muted", label: "Fără dată", line: "" },
+};
+
 function qtyText(rows: StocRow[]) {
   const m = new Map<string, number>();
   for (const r of rows) if (r.um && r.um !== "KG") m.set(r.um, (m.get(r.um) ?? 0) + r.cant);
@@ -104,6 +124,8 @@ export default function StocPage() {
           prod,
           lots,
           kg: lots.reduce((a, r) => a + r.kg, 0),
+          badKg: lots.reduce((a, r) => a + (expState(r.exp, today) === "bad" ? r.kg : 0), 0),
+          soonKg: lots.reduce((a, r) => a + (expState(r.exp, today) === "soon" ? r.kg : 0), 0),
           worst: lots.map((r) => expState(r.exp, today)).sort((a, b) => RANK[a] - RANK[b])[0],
         };
       })
@@ -355,6 +377,20 @@ export default function StocPage() {
             </div>
 
             {!rows.length && <div className="card p-6 text-center text-muted">Niciun lot nu se potrivește filtrului.</div>}
+            {!!rows.length && (
+              <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                {(["bad", "soon", "ok"] as const).map((k) => {
+                  const n = view === "prod" ? groups.filter((g) => g.worst === k).length : rows.filter((r) => expState(r.exp, today) === k).length;
+                  return (
+                    <span key={k} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium ${TONE[k].chip}`}>
+                      {TONE[k].label}
+                      <b className="tabular-nums">{n}</b>
+                    </span>
+                  );
+                })}
+                <span className="text-muted">{view === "prod" ? "produse" : "loturi"}</span>
+              </div>
+            )}
 
             {view === "prod" ? (
               <div className="grid gap-2.5 md:grid-cols-2 md:gap-4 lg:grid-cols-3">
@@ -362,7 +398,11 @@ export default function StocPage() {
                   const on = open === g.prod || !!q;
                   // închis pe desktop: card vertical, poza sus; deschis: rând pe toată lățimea, cu loturile dedesubt
                   return (
-                    <div key={g.prod} className={`card relative flex flex-col overflow-hidden ${on ? "md:col-span-full" : ""}`}>
+                    <div key={g.prod} className={`card relative flex flex-col overflow-hidden ${TONE[g.worst].card} ${on ? "md:col-span-full" : ""}`}>
+                      <span
+                        aria-hidden
+                        className={`absolute inset-y-0 left-0 z-10 w-1.5 ${TONE[g.worst].bar} ${on ? "" : "md:bottom-auto md:right-0 md:h-1.5 md:w-auto"}`}
+                      />
                       <button
                         className={`flex w-full items-center gap-3 px-4 py-3 text-left ${on ? "" : "md:flex-1 md:flex-col md:items-stretch md:gap-0 md:p-0"}`}
                         onClick={() => setOpen(on && open === g.prod ? null : g.prod)}
@@ -388,7 +428,21 @@ export default function StocPage() {
                               {g.lots.length} {g.lots.length === 1 ? "lot" : "loturi"}
                               {qtyText(g.lots) && ` · ${qtyText(g.lots)}`}
                             </span>
-                            <span className="block text-[13px] text-muted">prima expirare {fDate(g.lots[0].exp)}</span>
+                            <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
+                              <span className={`rounded-md px-1.5 py-0.5 text-[12px] font-semibold ${TONE[g.worst].chip}`}>
+                                {g.worst === "bad"
+                                  ? `Expirat ${fNum(g.badKg, 1)} kg`
+                                  : g.worst === "soon"
+                                    ? `Expiră curând ${fNum(g.soonKg, 1)} kg`
+                                    : TONE[g.worst].label}
+                              </span>
+                              {g.worst === "bad" && g.soonKg > 0 && (
+                                <span className={`rounded-md px-1.5 py-0.5 text-[12px] font-semibold ${TONE.soon.chip}`}>
+                                  + {fNum(g.soonKg, 1)} kg curând
+                                </span>
+                              )}
+                              <span>prima exp. {fDate(g.lots[0].exp)}</span>
+                            </span>
                           </span>
                           <span className="shrink-0 text-right">
                             <b className="tabular-nums md:text-[20px]">{fNum(g.kg, 1)}</b> <span className="text-[13px] text-muted">kg</span>
@@ -644,7 +698,7 @@ function LotLine({ r, today, showProd, onEdit }: { r: StocRow; today: string; sh
       </span>
     </>
   );
-  const cls = "flex w-full items-center gap-3 px-4 py-2.5 text-left";
+  const cls = `flex w-full items-center gap-3 px-4 py-2.5 text-left ${TONE[expState(r.exp, today)].line}`;
   return onEdit ? (
     <button className={`${cls} transition hover:bg-black/[.03]`} onClick={onEdit}>
       {body}
