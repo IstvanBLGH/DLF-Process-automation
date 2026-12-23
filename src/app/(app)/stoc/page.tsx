@@ -67,7 +67,8 @@ export default function StocPage() {
   const [q, setQ] = useState("");
   const [gest, setGest] = useState("");
   const [view, setView] = useState<View>("prod");
-  const [alertOnly, setAlertOnly] = useState(false);
+  /** Filtru pe stare: "" = toate; altfel doar loturile expirate / care expiră curând / OK. */
+  const [stare, setStare] = useState<"" | "bad" | "soon" | "ok">("");
   const [open, setOpen] = useState<string | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [editing, setEditing] = useState<{ row: StocRow; isNew: boolean } | null>(null);
@@ -87,21 +88,24 @@ export default function StocPage() {
   const allRows = useMemo(() => cur?.rows ?? [], [cur]);
   const gests = useMemo(() => [...new Set(allRows.map((r) => r.gest).filter(Boolean))].sort(), [allRows]);
 
-  const rows = useMemo(() => {
+  // filtrele de gestiune și căutare; starea se aplică după (ca numerele de pe filtre să rămână vizibile)
+  const baseRows = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     return allRows.filter((r) => {
       if (gest && r.gest !== gest) return false;
-      if (alertOnly && !["bad", "soon"].includes(expState(r.exp, today))) return false;
       const hay = `${r.prod} ${r.lot} ${r.gest}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
-  }, [allRows, q, gest, alertOnly, today]);
+  }, [allRows, q, gest]);
+  const rows = useMemo(() => (stare ? baseRows.filter((r) => expState(r.exp, today) === stare) : baseRows), [baseRows, stare, today]);
 
   const stats = useMemo(() => {
     const s = { kg: 0, prods: new Set<string>(), bad: 0, badKg: 0, soon: 0, soonKg: 0 };
     for (const r of rows) {
       s.kg += r.kg;
       s.prods.add(r.prod);
+    }
+    for (const r of baseRows) {
       const e = expState(r.exp, today);
       if (e === "bad") {
         s.bad++;
@@ -112,7 +116,7 @@ export default function StocPage() {
       }
     }
     return s;
-  }, [rows, today]);
+  }, [rows, baseRows, today]);
 
   const groups = useMemo(() => {
     const m = new Map<string, StocRow[]>();
@@ -131,6 +135,24 @@ export default function StocPage() {
       })
       .sort((a, b) => RANK[a.worst] - RANK[b.worst] || b.kg - a.kg);
   }, [rows, today]);
+
+  /** Câte produse (sau loturi, în vizualizarea pe lot) are fiecare stare. */
+  const counts = useMemo(() => {
+    const c = { all: 0, bad: 0, soon: 0, ok: 0 };
+    if (view === "lot") {
+      c.all = baseRows.length;
+      for (const r of baseRows) {
+        const e = expState(r.exp, today);
+        if (e !== "none") c[e]++;
+      }
+    } else {
+      const m = new Map<string, Set<ExpState>>();
+      for (const r of baseRows) m.set(r.prod, (m.get(r.prod) ?? new Set()).add(expState(r.exp, today)));
+      c.all = m.size;
+      for (const set of m.values()) for (const e of set) if (e !== "none") c[e]++;
+    }
+    return c;
+  }, [baseRows, view, today]);
 
   const flash = (t: string, bad = false) => {
     setMsg({ t, bad });
@@ -353,13 +375,6 @@ export default function StocPage() {
                     ))}
                   </div>
                 )}
-                <button
-                  className={`min-h-10 rounded-xl border px-3 text-[14px] font-medium ${alertOnly ? "border-warn bg-warn-soft text-warn" : "border-line bg-white text-muted"}`}
-                  onClick={() => setAlertOnly((v) => !v)}
-                  aria-pressed={alertOnly}
-                >
-                  Doar expirate / aproape
-                </button>
                 {canEdit && (
                   <button
                     className="btn-ghost ml-auto"
@@ -377,20 +392,38 @@ export default function StocPage() {
             </div>
 
             {!rows.length && <div className="card p-6 text-center text-muted">Niciun lot nu se potrivește filtrului.</div>}
-            {!!rows.length && (
-              <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                {(["bad", "soon", "ok"] as const).map((k) => {
-                  const n = view === "prod" ? groups.filter((g) => g.worst === k).length : rows.filter((r) => expState(r.exp, today) === k).length;
-                  return (
-                    <span key={k} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium ${TONE[k].chip}`}>
-                      {TONE[k].label}
-                      <b className="tabular-nums">{n}</b>
-                    </span>
-                  );
-                })}
-                <span className="text-muted">{view === "prod" ? "produse" : "loturi"}</span>
-              </div>
-            )}
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtru după expirare">
+              {(
+                [
+                  ["", "Toate", counts.all],
+                  ["bad", "Expirate", counts.bad],
+                  ["soon", `Expiră în ${SOON_DAYS} zile`, counts.soon],
+                  ["ok", "OK", counts.ok],
+                ] as const
+              ).map(([k, label, n]) => {
+                const sel = stare === k;
+                const tone = k ? TONE[k] : null;
+                return (
+                  <button
+                    key={k || "all"}
+                    aria-pressed={sel}
+                    onClick={() => setStare(k)}
+                    className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-[14px] font-medium transition ${
+                      sel
+                        ? tone
+                          ? `${tone.chip} border-transparent shadow-sm`
+                          : "border-ink bg-ink text-white"
+                        : "border-line bg-white text-ink hover:bg-black/[.03]"
+                    }`}
+                  >
+                    {tone && !sel && <span className={`h-2.5 w-2.5 rounded-full ${tone.bar}`} />}
+                    {label}
+                    <span className={`tabular-nums ${sel ? "opacity-90" : "text-muted"}`}>{n}</span>
+                  </button>
+                );
+              })}
+              <span className="text-[13px] text-muted">{view === "prod" ? "produse" : "loturi"}</span>
+            </div>
 
             {view === "prod" ? (
               <div className="grid gap-2.5 md:grid-cols-2 md:gap-4 lg:grid-cols-3">
@@ -507,7 +540,7 @@ export default function StocPage() {
             onClose={() => setAlertSeen(true)}
             onShow={() => {
               setAlertSeen(true);
-              setAlertOnly(true);
+              setStare(allRows.some((r) => expState(r.exp, today) === "bad") ? "bad" : "soon");
               setGest("");
               setView("lot");
             }}
