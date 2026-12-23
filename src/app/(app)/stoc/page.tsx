@@ -1,22 +1,14 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { can, canEditStoc } from "@/lib/roles";
 import { put, remove, uid, useCollection } from "@/lib/store";
 import { readTable } from "@/lib/xlsx";
-import {
-  SOON_DAYS,
-  daysLeft,
-  expState,
-  fDate,
-  fNum,
-  fTs,
-  rowsFromTable,
-  todayIso,
-  type ExpState,
-  type StocImport,
-  type StocRow,
-} from "@/lib/stoc";
+import { POZE_ID, imgFor, thumb, type Poze } from "@/lib/stocImg";
+import { SOON_DAYS, daysLeft, expState, fDate, fNum, fTs, rowsFromTable, todayIso, type ExpState, type StocImport, type StocRow } from "@/lib/stoc";
+
+/** Poza unui produs (reguli de pe site + cele puse manual). */
+const ImgCtx = createContext<(prod: string) => string>((p) => imgFor(p));
 
 type Preview = { file: string; rows: StocRow[]; skipped: number };
 type View = "prod" | "lot";
@@ -34,7 +26,9 @@ export default function StocPage() {
   const { profile } = useAuth();
   const edit = canEditStoc(profile);
   const { rows: docs, error } = useCollection<StocImport>("stoc");
-  const imports = useMemo(() => [...(docs ?? [])].sort((a, b) => b.ts - a.ts), [docs]);
+  const imports = useMemo(() => (docs ?? []).filter((d) => d.id !== POZE_ID && Array.isArray(d.rows)).sort((a, b) => b.ts - a.ts), [docs]);
+  const manual = useMemo(() => (docs?.find((d) => d.id === POZE_ID) as unknown as Poze | undefined)?.map ?? {}, [docs]);
+  const img = useMemo(() => (prod: string) => imgFor(prod, manual), [manual]);
   const [selId, setSelId] = useState<string | null>(null);
   const cur = imports.find((i) => i.id === selId) ?? imports[0] ?? null;
   const isLatest = !!cur && cur.id === imports[0]?.id;
@@ -48,6 +42,7 @@ export default function StocPage() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [editing, setEditing] = useState<{ row: StocRow; isNew: boolean } | null>(null);
   const [msg, setMsg] = useState<{ t: string; bad?: boolean } | null>(null);
+  const [alertSeen, setAlertSeen] = useState(false);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   // data de azi se citește doar în browser (nu la pre-randarea paginii)
@@ -129,7 +124,10 @@ export default function StocPage() {
       return true;
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
-      flash(/row-level security|permission|42501/i.test(m) ? "Baza de date nu permite rolului tău să modifice stocul." : "Nu s-a putut salva: " + m, true);
+      flash(
+        /row-level security|permission|42501/i.test(m) ? "Baza de date nu permite rolului tău să modifice stocul." : "Nu s-a putut salva: " + m,
+        true,
+      );
       return false;
     } finally {
       setBusy(false);
@@ -147,239 +145,367 @@ export default function StocPage() {
     );
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-medium text-brand">Depozit</p>
-          <h1 className="text-[22px] font-bold tracking-tight md:text-[28px]">Stoc produs finit</h1>
-          <p className="mt-0.5 text-[14px] text-muted">
-            {cur ? (
-              <>
-                Încărcat {fTs(cur.ts)}
-                {cur.by && ` de ${cur.by}`}
-                {cur.file && ` · ${cur.file}`}
-              </>
-            ) : docs ? (
-              "Nu există încă un stoc încărcat."
-            ) : (
-              "Se încarcă…"
-            )}
-          </p>
+    <ImgCtx.Provider value={img}>
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-medium text-brand">Depozit</p>
+            <h1 className="text-[22px] font-bold tracking-tight md:text-[28px]">Stoc produs finit</h1>
+            <p className="mt-0.5 text-[14px] text-muted">
+              {cur ? (
+                <>
+                  Încărcat {fTs(cur.ts)}
+                  {cur.by && ` de ${cur.by}`}
+                  {cur.file && ` · ${cur.file}`}
+                </>
+              ) : docs ? (
+                "Nu există încă un stoc încărcat."
+              ) : (
+                "Se încarcă…"
+              )}
+            </p>
+          </div>
+          {edit && (
+            <>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+                className="hidden"
+                onChange={(e) => {
+                  void onFile(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+              <button className="btn-primary" onClick={() => fileRef.current?.click()} disabled={busy}>
+                Încarcă export Excel
+              </button>
+            </>
+          )}
         </div>
-        {edit && (
-          <>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-              className="hidden"
-              onChange={(e) => {
-                void onFile(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
-            <button className="btn-primary" onClick={() => fileRef.current?.click()} disabled={busy}>
-              Încarcă export Excel
+
+        {!edit && <div className="rounded-xl bg-black/5 px-4 py-2.5 text-[14px] text-muted">Doar vizualizare</div>}
+        {error && <div className="card border-bad/40 bg-bad-soft p-4 text-bad">Nu pot citi stocul: {error}</div>}
+        {msg && (
+          <div
+            className={`card flex items-start gap-3 p-4 ${msg.bad ? "border-bad/40 bg-bad-soft text-bad" : "border-good/40 bg-good-soft text-good"}`}
+          >
+            <span className="flex-1">{msg.t}</span>
+            <button className="text-[14px] font-semibold" onClick={() => setMsg(null)}>
+              OK
             </button>
+          </div>
+        )}
+
+        {preview && (
+          <PreviewCard
+            p={preview}
+            busy={busy}
+            onCancel={() => setPreview(null)}
+            onSave={async () => {
+              const doc: StocImport = { id: uid(), ts: Date.now(), by: profile?.name ?? "", file: preview.file, rows: preview.rows };
+              if (await save(() => put("stoc", doc), `Stoc actualizat – ${preview.rows.length} loturi.`)) {
+                setPreview(null);
+                setSelId(null);
+              }
+            }}
+          />
+        )}
+
+        {imports.length > 1 && (
+          <div className="flex flex-wrap items-center gap-2 text-[14px]">
+            <label className="text-muted" htmlFor="ist">
+              Încărcare:
+            </label>
+            <select id="ist" className="field !w-auto !py-2" value={cur?.id ?? ""} onChange={(e) => setSelId(e.target.value)}>
+              {imports.map((i, k) => (
+                <option key={i.id} value={i.id}>
+                  {fTs(i.ts)}
+                  {k === 0 ? " (actual)" : ""}
+                </option>
+              ))}
+            </select>
+            {!isLatest && <span className="text-warn">Vezi un stoc mai vechi.</span>}
+            {edit && !isLatest && (
+              <button
+                className="btn-ghost text-bad"
+                disabled={busy}
+                onClick={() => {
+                  if (confirm(`Ștergi încărcarea din ${fTs(cur!.ts)}?`))
+                    void save(() => remove("stoc", cur!.id), "Încărcarea a fost ștearsă.").then(() => setSelId(null));
+                }}
+              >
+                Șterge încărcarea
+              </button>
+            )}
+          </div>
+        )}
+
+        {cur && (
+          <>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <Tile label="Total stoc" value={`${fNum(stats.kg, 0)} kg`} sub={`${rows.length} loturi`} />
+              <Tile label="Produse" value={String(stats.prods.size)} sub={gest || "toate gestiunile"} />
+              <Tile
+                label="Expirate"
+                value={String(stats.bad)}
+                sub={stats.bad ? `${fNum(stats.badKg, 1)} kg` : "niciun lot"}
+                tone={stats.bad ? "bad" : undefined}
+              />
+              <Tile
+                label={`Expiră în ${SOON_DAYS} zile`}
+                value={String(stats.soon)}
+                sub={stats.soon ? `${fNum(stats.soonKg, 1)} kg` : "niciun lot"}
+                tone={stats.soon ? "warn" : undefined}
+              />
+            </div>
+
+            <div className="space-y-3">
+              <input className="field" type="search" placeholder="Caută produs sau lot…" value={q} onChange={(e) => setQ(e.target.value)} />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="seg">
+                  <button aria-pressed={view === "prod"} onClick={() => setView("prod")}>
+                    Pe produs
+                  </button>
+                  <button aria-pressed={view === "lot"} onClick={() => setView("lot")}>
+                    Pe lot
+                  </button>
+                </div>
+                {gests.length > 1 && (
+                  <div className="seg">
+                    <button aria-pressed={gest === ""} onClick={() => setGest("")}>
+                      Toate
+                    </button>
+                    {gests.map((g) => (
+                      <button key={g} aria-pressed={gest === g} onClick={() => setGest(g)}>
+                        {g}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <button
+                  className={`min-h-10 rounded-xl border px-3 text-[14px] font-medium ${alertOnly ? "border-warn bg-warn-soft text-warn" : "border-line bg-white text-muted"}`}
+                  onClick={() => setAlertOnly((v) => !v)}
+                  aria-pressed={alertOnly}
+                >
+                  Doar expirate / aproape
+                </button>
+                {canEdit && (
+                  <button
+                    className="btn-ghost ml-auto"
+                    onClick={() =>
+                      setEditing({
+                        isNew: true,
+                        row: { id: uid(), prod: "", gest: gest || gests[0] || "", lot: "", kg: 0, exp: "", cant: 0, um: "KG" },
+                      })
+                    }
+                  >
+                    + Adaugă lot
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {!rows.length && <div className="card p-6 text-center text-muted">Niciun lot nu se potrivește filtrului.</div>}
+
+            {view === "prod" ? (
+              <div className="space-y-2.5">
+                {groups.map((g) => {
+                  const on = open === g.prod || !!q;
+                  return (
+                    <div key={g.prod} className="card overflow-hidden">
+                      <button
+                        className="flex w-full items-center gap-3 px-4 py-3 text-left"
+                        onClick={() => setOpen(on && open === g.prod ? null : g.prod)}
+                      >
+                        <span className="relative shrink-0">
+                          <ProdImg prod={g.prod} size={48} />
+                          <span className="absolute -right-0.5 -top-0.5 rounded-full ring-2 ring-white">
+                            <Dot s={g.worst} />
+                          </span>
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-semibold leading-snug">{g.prod}</span>
+                          <span className="text-[13px] text-muted">
+                            {g.lots.length} {g.lots.length === 1 ? "lot" : "loturi"}
+                            {qtyText(g.lots) && ` · ${qtyText(g.lots)}`} · prima expirare {fDate(g.lots[0].exp)}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <b className="tabular-nums">{fNum(g.kg, 1)}</b> <span className="text-[13px] text-muted">kg</span>
+                        </span>
+                        <span className={`text-muted transition ${on ? "rotate-90" : ""}`}>›</span>
+                      </button>
+                      {on && (
+                        <div className="divide-y divide-line border-t border-line bg-canvas/50">
+                          {g.lots.map((r) => (
+                            <LotLine
+                              key={r.id}
+                              r={r}
+                              today={today}
+                              showProd={false}
+                              onEdit={canEdit ? () => setEditing({ row: r, isNew: false }) : undefined}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="card divide-y divide-line overflow-hidden">
+                {[...rows].sort(byExp).map((r) => (
+                  <LotLine key={r.id} r={r} today={today} showProd onEdit={canEdit ? () => setEditing({ row: r, isNew: false }) : undefined} />
+                ))}
+              </div>
+            )}
           </>
         )}
-      </div>
 
-      {!edit && <div className="rounded-xl bg-black/5 px-4 py-2.5 text-[14px] text-muted">Doar vizualizare</div>}
-      {error && <div className="card border-bad/40 bg-bad-soft p-4 text-bad">Nu pot citi stocul: {error}</div>}
-      {msg && (
-        <div className={`card flex items-start gap-3 p-4 ${msg.bad ? "border-bad/40 bg-bad-soft text-bad" : "border-good/40 bg-good-soft text-good"}`}>
-          <span className="flex-1">{msg.t}</span>
-          <button className="text-[14px] font-semibold" onClick={() => setMsg(null)}>
-            OK
-          </button>
-        </div>
-      )}
-
-      {preview && (
-        <PreviewCard
-          p={preview}
-          busy={busy}
-          onCancel={() => setPreview(null)}
-          onSave={async () => {
-            const doc: StocImport = { id: uid(), ts: Date.now(), by: profile?.name ?? "", file: preview.file, rows: preview.rows };
-            if (await save(() => put("stoc", doc), `Stoc actualizat – ${preview.rows.length} loturi.`)) {
-              setPreview(null);
-              setSelId(null);
-            }
-          }}
-        />
-      )}
-
-      {imports.length > 1 && (
-        <div className="flex flex-wrap items-center gap-2 text-[14px]">
-          <label className="text-muted" htmlFor="ist">
-            Încărcare:
-          </label>
-          <select id="ist" className="field !w-auto !py-2" value={cur?.id ?? ""} onChange={(e) => setSelId(e.target.value)}>
-            {imports.map((i, k) => (
-              <option key={i.id} value={i.id}>
-                {fTs(i.ts)}
-                {k === 0 ? " (actual)" : ""}
-              </option>
-            ))}
-          </select>
-          {!isLatest && <span className="text-warn">Vezi un stoc mai vechi.</span>}
-          {edit && !isLatest && (
-            <button
-              className="btn-ghost text-bad"
-              disabled={busy}
-              onClick={() => {
-                if (confirm(`Ștergi încărcarea din ${fTs(cur!.ts)}?`))
-                  void save(() => remove("stoc", cur!.id), "Încărcarea a fost ștearsă.").then(() => setSelId(null));
-              }}
-            >
-              Șterge încărcarea
+        {!cur && docs && edit && !preview && (
+          <div className="card p-6 text-center">
+            <p className="mb-3 text-muted">Exportă stocul din Business Central în Excel și încarcă fișierul aici.</p>
+            <button className="btn-primary" onClick={() => fileRef.current?.click()}>
+              Încarcă export Excel
             </button>
-          )}
-        </div>
-      )}
-
-      {cur && (
-        <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Tile label="Total stoc" value={`${fNum(stats.kg, 0)} kg`} sub={`${rows.length} loturi`} />
-            <Tile label="Produse" value={String(stats.prods.size)} sub={gest || "toate gestiunile"} />
-            <Tile
-              label="Expirate"
-              value={String(stats.bad)}
-              sub={stats.bad ? `${fNum(stats.badKg, 1)} kg` : "niciun lot"}
-              tone={stats.bad ? "bad" : undefined}
-            />
-            <Tile
-              label={`Expiră în ${SOON_DAYS} zile`}
-              value={String(stats.soon)}
-              sub={stats.soon ? `${fNum(stats.soonKg, 1)} kg` : "niciun lot"}
-              tone={stats.soon ? "warn" : undefined}
-            />
           </div>
+        )}
 
-          <div className="space-y-3">
-            <input className="field" type="search" placeholder="Caută produs sau lot…" value={q} onChange={(e) => setQ(e.target.value)} />
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="seg">
-                <button aria-pressed={view === "prod"} onClick={() => setView("prod")}>
-                  Pe produs
-                </button>
-                <button aria-pressed={view === "lot"} onClick={() => setView("lot")}>
-                  Pe lot
-                </button>
-              </div>
-              {gests.length > 1 && (
-                <div className="seg">
-                  <button aria-pressed={gest === ""} onClick={() => setGest("")}>
-                    Toate
-                  </button>
-                  {gests.map((g) => (
-                    <button key={g} aria-pressed={gest === g} onClick={() => setGest(g)}>
-                      {g}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <button
-                className={`min-h-10 rounded-xl border px-3 text-[14px] font-medium ${alertOnly ? "border-warn bg-warn-soft text-warn" : "border-line bg-white text-muted"}`}
-                onClick={() => setAlertOnly((v) => !v)}
-                aria-pressed={alertOnly}
-              >
-                Doar expirate / aproape
-              </button>
-              {canEdit && (
-                <button
-                  className="btn-ghost ml-auto"
-                  onClick={() =>
-                    setEditing({
-                      isNew: true,
-                      row: { id: uid(), prod: "", gest: gest || gests[0] || "", lot: "", kg: 0, exp: "", cant: 0, um: "KG" },
-                    })
+        {!alertSeen && today && cur && isLatest && !preview && (
+          <ExpAlert
+            rows={allRows}
+            today={today}
+            onClose={() => setAlertSeen(true)}
+            onShow={() => {
+              setAlertSeen(true);
+              setAlertOnly(true);
+              setGest("");
+              setView("lot");
+            }}
+          />
+        )}
+
+        {editing && (
+          <RowEditor
+            key={editing.row.id}
+            initial={editing.row}
+            isNew={editing.isNew}
+            gests={gests}
+            busy={busy}
+            onClose={() => setEditing(null)}
+            image={manual[editing.row.prod] ?? ""}
+            onSave={async (r, image) => {
+              if ((manual[r.prod] ?? "") !== image) {
+                const map = { ...manual };
+                if (image) map[r.prod] = image;
+                else delete map[r.prod];
+                await put("stoc", { id: POZE_ID, map } as unknown as StocImport);
+              }
+              const next = editing.isNew ? [...allRows, r] : allRows.map((x) => (x.id === r.id ? r : x));
+              if (await save(() => saveRows(next), editing.isNew ? "Lot adăugat." : "Lot salvat.")) setEditing(null);
+            }}
+            onDelete={
+              editing.isNew
+                ? undefined
+                : async () => {
+                    if (!confirm(`Ștergi lotul ${editing.row.lot || ""} – ${editing.row.prod}?`)) return;
+                    if (await save(() => saveRows(allRows.filter((x) => x.id !== editing.row.id)), "Lot șters.")) setEditing(null);
                   }
-                >
-                  + Adaugă lot
-                </button>
-              )}
+            }
+          />
+        )}
+      </div>
+    </ImgCtx.Provider>
+  );
+}
+
+/** Fereastra care apare la deschiderea paginii: câte kg sunt expirate și câte expiră curând. */
+function ExpAlert({ rows, today, onClose, onShow }: { rows: StocRow[]; today: string; onClose: () => void; onShow: () => void }) {
+  const t = { bad: { n: 0, kg: 0 }, soon: { n: 0, kg: 0 } };
+  const per = new Map<string, { bad: number; soon: number; first: string }>();
+  for (const r of rows) {
+    const e = expState(r.exp, today);
+    if (e !== "bad" && e !== "soon") continue;
+    t[e].n++;
+    t[e].kg += r.kg;
+    const x = per.get(r.prod) ?? { bad: 0, soon: 0, first: r.exp };
+    x[e] += r.kg;
+    if (r.exp < x.first) x.first = r.exp;
+    per.set(r.prod, x);
+  }
+  if (!t.bad.n && !t.soon.n) return null;
+  const list = [...per].sort((a, b) => b[1].bad - a[1].bad || a[1].first.localeCompare(b[1].first));
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 md:items-center md:p-4" onClick={onClose}>
+      <div
+        role="alertdialog"
+        aria-labelledby="exa-t"
+        className="max-h-[92dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-t-[20px] bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:rounded-[20px]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 id="exa-t" className="text-[19px] font-bold">
+          ⚠️ Atenție la expirări
+        </h2>
+        <div className="grid grid-cols-2 gap-3">
+          <div className={`rounded-2xl p-3 ${t.bad.n ? "bg-bad-soft text-bad" : "bg-canvas text-muted"}`}>
+            <div className="text-[12px] font-medium uppercase tracking-wide">Expirate</div>
+            <div className="text-[24px] font-bold tabular-nums">{fNum(t.bad.kg, 1)} kg</div>
+            <div className="text-[13px]">
+              {t.bad.n} {t.bad.n === 1 ? "lot" : "loturi"}
             </div>
           </div>
-
-          {!rows.length && <div className="card p-6 text-center text-muted">Niciun lot nu se potrivește filtrului.</div>}
-
-          {view === "prod" ? (
-            <div className="space-y-2.5">
-              {groups.map((g) => {
-                const on = open === g.prod || !!q;
-                return (
-                  <div key={g.prod} className="card overflow-hidden">
-                    <button className="flex w-full items-center gap-3 px-4 py-3 text-left" onClick={() => setOpen(on && open === g.prod ? null : g.prod)}>
-                      <Dot s={g.worst} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-semibold leading-snug">{g.prod}</span>
-                        <span className="text-[13px] text-muted">
-                          {g.lots.length} {g.lots.length === 1 ? "lot" : "loturi"}
-                          {qtyText(g.lots) && ` · ${qtyText(g.lots)}`} · prima expirare {fDate(g.lots[0].exp)}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-right">
-                        <b className="tabular-nums">{fNum(g.kg, 1)}</b> <span className="text-[13px] text-muted">kg</span>
-                      </span>
-                      <span className={`text-muted transition ${on ? "rotate-90" : ""}`}>›</span>
-                    </button>
-                    {on && (
-                      <div className="divide-y divide-line border-t border-line bg-canvas/50">
-                        {g.lots.map((r) => (
-                          <LotLine key={r.id} r={r} today={today} showProd={false} onEdit={canEdit ? () => setEditing({ row: r, isNew: false }) : undefined} />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+          <div className={`rounded-2xl p-3 ${t.soon.n ? "bg-warn-soft text-warn" : "bg-canvas text-muted"}`}>
+            <div className="text-[12px] font-medium uppercase tracking-wide">Expiră în {SOON_DAYS} zile</div>
+            <div className="text-[24px] font-bold tabular-nums">{fNum(t.soon.kg, 1)} kg</div>
+            <div className="text-[13px]">
+              {t.soon.n} {t.soon.n === 1 ? "lot" : "loturi"}
             </div>
-          ) : (
-            <div className="card divide-y divide-line overflow-hidden">
-              {[...rows].sort(byExp).map((r) => (
-                <LotLine key={r.id} r={r} today={today} showProd onEdit={canEdit ? () => setEditing({ row: r, isNew: false }) : undefined} />
-              ))}
-            </div>
-          )}
-        </>
-      )}
-
-      {!cur && docs && edit && !preview && (
-        <div className="card p-6 text-center">
-          <p className="mb-3 text-muted">Exportă stocul din Business Central în Excel și încarcă fișierul aici.</p>
-          <button className="btn-primary" onClick={() => fileRef.current?.click()}>
-            Încarcă export Excel
+          </div>
+        </div>
+        <ul className="divide-y divide-line rounded-2xl border border-line">
+          {list.slice(0, 8).map(([prod, x]) => (
+            <li key={prod} className="flex items-center gap-3 px-3 py-2 text-[14px]">
+              <ProdImg prod={prod} size={36} />
+              <span className="min-w-0 flex-1 leading-snug">
+                {prod}
+                <span className="block text-[12.5px] text-muted">prima expirare {fDate(x.first)}</span>
+              </span>
+              <span className="shrink-0 text-right tabular-nums leading-tight">
+                {x.bad > 0 && <b className="block text-bad">{fNum(x.bad, 1)} kg</b>}
+                {x.soon > 0 && <span className="block text-warn">{fNum(x.soon, 1)} kg</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {list.length > 8 && <p className="text-[13px] text-muted">… și încă {list.length - 8} produse</p>}
+        <div className="flex flex-wrap gap-2">
+          <button className="btn-primary" onClick={onShow} autoFocus>
+            Vezi loturile
+          </button>
+          <button className="btn-secondary" onClick={onClose}>
+            Închide
           </button>
         </div>
-      )}
-
-      {editing && (
-        <RowEditor
-          key={editing.row.id}
-          initial={editing.row}
-          isNew={editing.isNew}
-          gests={gests}
-          busy={busy}
-          onClose={() => setEditing(null)}
-          onSave={async (r) => {
-            const next = editing.isNew ? [...allRows, r] : allRows.map((x) => (x.id === r.id ? r : x));
-            if (await save(() => saveRows(next), editing.isNew ? "Lot adăugat." : "Lot salvat.")) setEditing(null);
-          }}
-          onDelete={
-            editing.isNew
-              ? undefined
-              : async () => {
-                  if (!confirm(`Ștergi lotul ${editing.row.lot || ""} – ${editing.row.prod}?`)) return;
-                  if (await save(() => saveRows(allRows.filter((x) => x.id !== editing.row.id)), "Lot șters.")) setEditing(null);
-                }
-          }
-        />
-      )}
+      </div>
     </div>
+  );
+}
+
+function ProdImg({ prod, size, src }: { prod: string; size: number; src?: string }) {
+  const fromCtx = useContext(ImgCtx);
+  const url = src ?? fromCtx(prod);
+  const [bad, setBad] = useState("");
+  const st = { width: size, height: size };
+  if (!url || bad === url)
+    return (
+      <span style={st} className="grid shrink-0 place-items-center rounded-xl bg-brand-soft" aria-hidden>
+        <span style={{ fontSize: size * 0.45 }}>🧀</span>
+      </span>
+    );
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={thumb(url, size)} alt="" style={st} loading="lazy" onError={() => setBad(url)} className="shrink-0 rounded-xl bg-canvas object-cover" />
   );
 }
 
@@ -404,7 +530,12 @@ function ExpBadge({ exp, today }: { exp: string; today: string }) {
   const s = expState(exp, today);
   if (s === "none") return <span className="text-muted">fără dată exp.</span>;
   const cls = s === "bad" ? "bg-bad-soft text-bad" : s === "soon" ? "bg-warn-soft text-warn" : "text-muted";
-  const extra = s === "bad" ? ` · expirat de ${-d!} ${-d! === 1 ? "zi" : "zile"}` : s === "soon" ? ` · ${d === 0 ? "azi" : `${d} ${d === 1 ? "zi" : "zile"}`}` : "";
+  const extra =
+    s === "bad"
+      ? ` · expirat de ${-d!} ${-d! === 1 ? "zi" : "zile"}`
+      : s === "soon"
+        ? ` · ${d === 0 ? "azi" : `${d} ${d === 1 ? "zi" : "zile"}`}`
+        : "";
   return (
     <span className={`rounded-md px-1.5 py-0.5 ${cls}`}>
       exp. {fDate(exp)}
@@ -416,6 +547,7 @@ function ExpBadge({ exp, today }: { exp: string; today: string }) {
 function LotLine({ r, today, showProd, onEdit }: { r: StocRow; today: string; showProd: boolean; onEdit?: () => void }) {
   const body = (
     <>
+      {showProd && <ProdImg prod={r.prod} size={40} />}
       <span className="min-w-0 flex-1">
         {showProd && <span className="block font-medium leading-snug">{r.prod}</span>}
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
@@ -426,7 +558,11 @@ function LotLine({ r, today, showProd, onEdit }: { r: StocRow; today: string; sh
       </span>
       <span className="shrink-0 text-right leading-tight">
         <b className="tabular-nums">{fNum(r.kg, 3)}</b> <span className="text-[13px] text-muted">kg</span>
-        {r.um && r.um !== "KG" && <span className="block text-[13px] text-muted tabular-nums">{fNum(r.cant, 3)} {r.um}</span>}
+        {r.um && r.um !== "KG" && (
+          <span className="block text-[13px] text-muted tabular-nums">
+            {fNum(r.cant, 3)} {r.um}
+          </span>
+        )}
       </span>
     </>
   );
@@ -504,6 +640,7 @@ function PreviewCard({ p, busy, onSave, onCancel }: { p: Preview; busy: boolean;
 
 function RowEditor({
   initial,
+  image,
   isNew,
   gests,
   busy,
@@ -512,14 +649,16 @@ function RowEditor({
   onClose,
 }: {
   initial: StocRow;
+  image: string;
   isNew: boolean;
   gests: string[];
   busy: boolean;
-  onSave: (r: StocRow) => void;
+  onSave: (r: StocRow, image: string) => void;
   onDelete?: () => void;
   onClose: () => void;
 }) {
   const [r, setR] = useState(initial);
+  const [pic, setPic] = useState(image);
   const [kg, setKg] = useState(initial.kg ? String(initial.kg).replace(".", ",") : "");
   const [cant, setCant] = useState(initial.cant ? String(initial.cant).replace(".", ",") : "");
   const num = (s: string) => Number(s.replace(/\s/g, "").replace(",", ".")) || 0;
@@ -531,7 +670,11 @@ function RowEditor({
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
-          if (ok) onSave({ ...r, prod: r.prod.trim(), lot: r.lot.trim(), gest: r.gest.trim(), um: r.um.trim().toUpperCase(), kg: num(kg), cant: num(cant) });
+          if (ok)
+            onSave(
+              { ...r, prod: r.prod.trim(), lot: r.lot.trim(), gest: r.gest.trim(), um: r.um.trim().toUpperCase(), kg: num(kg), cant: num(cant) },
+              pic.trim(),
+            );
         }}
       >
         <h2 className="text-[19px] font-bold">{isNew ? "Lot nou" : "Modifică lotul"}</h2>
@@ -587,6 +730,25 @@ function RowEditor({
               ))}
             </select>
           </div>
+        </div>
+        <div>
+          <label className="label" htmlFor="si">
+            Poză produs (link) – opțional
+          </label>
+          <div className="flex items-center gap-3">
+            <ProdImg prod={r.prod} size={48} src={pic.trim() || undefined} />
+            <input
+              id="si"
+              className="field"
+              inputMode="url"
+              placeholder="din site, dacă există"
+              value={pic}
+              onChange={(e) => setPic(e.target.value)}
+            />
+          </div>
+          <p className="mt-1 text-[12.5px] text-muted">
+            Pe site: click dreapta pe poză → „Copiază adresa imaginii”. Se aplică tuturor loturilor produsului.
+          </p>
         </div>
         <div className="flex flex-wrap gap-2 pt-1">
           <button className="btn-primary" type="submit" disabled={busy || !ok}>
