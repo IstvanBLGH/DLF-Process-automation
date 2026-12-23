@@ -4,6 +4,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { can, canEditStoc } from "@/lib/roles";
 import { put, remove, uid, useCollection } from "@/lib/store";
 import { readTable } from "@/lib/xlsx";
+import { Analiza } from "./Analiza";
 import { POZE_ID, imgFor, isMeta, picId, shrinkImage, thumb, type Poze, type ProdPic } from "@/lib/stocImg";
 import { SOON_DAYS, daysLeft, expState, fDate, fNum, fTs, rowsFromTable, todayIso, type ExpState, type StocImport, type StocRow } from "@/lib/stoc";
 
@@ -11,7 +12,7 @@ import { SOON_DAYS, daysLeft, expState, fDate, fNum, fTs, rowsFromTable, todayIs
 const ImgCtx = createContext<(prod: string) => string>((p) => imgFor(p));
 
 type Preview = { file: string; rows: StocRow[]; skipped: number };
-type View = "prod" | "lot";
+type View = "prod" | "lot" | "stat";
 
 const byExp = (a: StocRow, b: StocRow) => (a.exp || "9999").localeCompare(b.exp || "9999") || a.prod.localeCompare(b.prod);
 const RANK: Record<ExpState, number> = { bad: 0, soon: 1, ok: 2, none: 3 };
@@ -89,14 +90,15 @@ export default function StocPage() {
   const gests = useMemo(() => [...new Set(allRows.map((r) => r.gest).filter(Boolean))].sort(), [allRows]);
 
   // filtrele de gestiune și căutare; starea se aplică după (ca numerele de pe filtre să rămână vizibile)
-  const baseRows = useMemo(() => {
+  const scope = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return allRows.filter((r) => {
+    return (r: StocRow) => {
       if (gest && r.gest !== gest) return false;
       const hay = `${r.prod} ${r.lot} ${r.gest}`.toLowerCase();
       return words.every((w) => hay.includes(w));
-    });
-  }, [allRows, q, gest]);
+    };
+  }, [q, gest]);
+  const baseRows = useMemo(() => allRows.filter(scope), [allRows, scope]);
   const rows = useMemo(() => (stare ? baseRows.filter((r) => expState(r.exp, today) === stare) : baseRows), [baseRows, stare, today]);
 
   const stats = useMemo(() => {
@@ -362,6 +364,9 @@ export default function StocPage() {
                   <button aria-pressed={view === "lot"} onClick={() => setView("lot")}>
                     Pe lot
                   </button>
+                  <button aria-pressed={view === "stat"} onClick={() => setView("stat")}>
+                    📊 Analiză
+                  </button>
                 </div>
                 {gests.length > 1 && (
                   <div className="seg">
@@ -514,6 +519,8 @@ export default function StocPage() {
                   );
                 })}
               </div>
+            ) : view === "stat" ? (
+              <Analiza rows={rows} imports={imports} curId={cur.id} scope={scope} today={today} />
             ) : (
               <div className="card divide-y divide-line overflow-hidden">
                 {[...rows].sort(byExp).map((r) => (
