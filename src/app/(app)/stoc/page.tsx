@@ -309,32 +309,42 @@ export default function StocPage() {
             {!rows.length && <div className="card p-6 text-center text-muted">Niciun lot nu se potrivește filtrului.</div>}
 
             {view === "prod" ? (
-              <div className="space-y-2.5">
+              <div className="grid items-start gap-2.5 md:grid-cols-2 md:gap-4 lg:grid-cols-3">
                 {groups.map((g) => {
                   const on = open === g.prod || !!q;
                   return (
                     <div key={g.prod} className="card overflow-hidden">
                       <button
-                        className="flex w-full items-center gap-3 px-4 py-3 text-left"
+                        className="flex w-full items-center gap-3 px-4 py-3 text-left md:flex-col md:items-stretch md:gap-0 md:p-0"
                         onClick={() => setOpen(on && open === g.prod ? null : g.prod)}
                       >
-                        <span className="relative shrink-0">
+                        {/* telefon: poză mică în stânga */}
+                        <span className="relative shrink-0 md:hidden">
                           <ProdImg prod={g.prod} size={48} />
                           <span className="absolute -right-0.5 -top-0.5 rounded-full ring-2 ring-white">
                             <Dot s={g.worst} />
                           </span>
                         </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-semibold leading-snug">{g.prod}</span>
-                          <span className="text-[13px] text-muted">
-                            {g.lots.length} {g.lots.length === 1 ? "lot" : "loturi"}
-                            {qtyText(g.lots) && ` · ${qtyText(g.lots)}`} · prima expirare {fDate(g.lots[0].exp)}
+                        {/* desktop: poză mare deasupra */}
+                        <span className="relative hidden md:block">
+                          <ProdImg prod={g.prod} size={200} fill />
+                          <span className="absolute right-3 top-3 rounded-full ring-2 ring-white">
+                            <Dot s={g.worst} />
                           </span>
                         </span>
-                        <span className="shrink-0 text-right">
-                          <b className="tabular-nums">{fNum(g.kg, 1)}</b> <span className="text-[13px] text-muted">kg</span>
+                        <span className="flex min-w-0 flex-1 items-center gap-3 md:items-end md:px-4 md:pb-3.5 md:pt-3">
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-semibold leading-snug">{g.prod}</span>
+                            <span className="text-[13px] text-muted">
+                              {g.lots.length} {g.lots.length === 1 ? "lot" : "loturi"}
+                              {qtyText(g.lots) && ` · ${qtyText(g.lots)}`} · prima expirare {fDate(g.lots[0].exp)}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-right">
+                            <b className="tabular-nums md:text-[20px]">{fNum(g.kg, 1)}</b> <span className="text-[13px] text-muted">kg</span>
+                          </span>
+                          <span className={`text-muted transition ${on ? "rotate-90" : ""}`}>›</span>
                         </span>
-                        <span className={`text-muted transition ${on ? "rotate-90" : ""}`}>›</span>
                       </button>
                       {on && (
                         <div className="divide-y divide-line border-t border-line bg-canvas/50">
@@ -492,20 +502,29 @@ function ExpAlert({ rows, today, onClose, onShow }: { rows: StocRow[]; today: st
   );
 }
 
-function ProdImg({ prod, size, src }: { prod: string; size: number; src?: string }) {
+/** Poza produsului: pătrat de `size` px, sau cu `fill` pe toată lățimea cardului (4:3). */
+function ProdImg({ prod, size, src, fill }: { prod: string; size: number; src?: string; fill?: boolean }) {
   const fromCtx = useContext(ImgCtx);
   const url = src ?? fromCtx(prod);
   const [bad, setBad] = useState("");
-  const st = { width: size, height: size };
+  const st = fill ? undefined : { width: size, height: size };
+  const box = fill ? "block aspect-[4/3] w-full border-b border-line" : "shrink-0 rounded-xl";
   if (!url || bad === url)
     return (
-      <span style={st} className="grid shrink-0 place-items-center rounded-xl bg-brand-soft" aria-hidden>
-        <span style={{ fontSize: size * 0.45 }}>🧀</span>
+      <span style={st} className={`grid place-items-center bg-brand-soft ${box}`} aria-hidden>
+        <span style={{ fontSize: fill ? 64 : size * 0.45 }}>🧀</span>
       </span>
     );
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={thumb(url, size)} alt="" style={st} loading="lazy" onError={() => setBad(url)} className="shrink-0 rounded-xl bg-canvas object-cover" />
+    <img
+      src={thumb(url, fill ? 480 : size)}
+      alt=""
+      style={st}
+      loading="lazy"
+      onError={() => setBad(url)}
+      className={`${box} ${fill ? "bg-white object-contain p-2" : "bg-canvas object-cover"}`}
+    />
   );
 }
 
