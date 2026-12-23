@@ -4,7 +4,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { can, canEditStoc } from "@/lib/roles";
 import { put, remove, uid, useCollection } from "@/lib/store";
 import { readTable } from "@/lib/xlsx";
-import { POZE_ID, imgFor, thumb, type Poze } from "@/lib/stocImg";
+import { POZE_ID, imgFor, isMeta, picId, shrinkImage, thumb, type Poze, type ProdPic } from "@/lib/stocImg";
 import { SOON_DAYS, daysLeft, expState, fDate, fNum, fTs, rowsFromTable, todayIso, type ExpState, type StocImport, type StocRow } from "@/lib/stoc";
 
 /** Poza unui produs (reguli de pe site + cele puse manual). */
@@ -26,8 +26,18 @@ export default function StocPage() {
   const { profile } = useAuth();
   const edit = canEditStoc(profile);
   const { rows: docs, error } = useCollection<StocImport>("stoc");
-  const imports = useMemo(() => (docs ?? []).filter((d) => d.id !== POZE_ID && Array.isArray(d.rows)).sort((a, b) => b.ts - a.ts), [docs]);
-  const manual = useMemo(() => (docs?.find((d) => d.id === POZE_ID) as unknown as Poze | undefined)?.map ?? {}, [docs]);
+  const imports = useMemo(() => (docs ?? []).filter((d) => !isMeta(d.id) && Array.isArray(d.rows)).sort((a, b) => b.ts - a.ts), [docs]);
+  // poze puse din aplicație: documentele „_img_…” (și vechiul „_poze” cu linkuri)
+  const legacyPics = useMemo(() => (docs?.find((d) => d.id === POZE_ID) as unknown as Poze | undefined)?.map ?? {}, [docs]);
+  const manual = useMemo(() => {
+    const m: Record<string, string> = { ...legacyPics };
+    for (const d of docs ?? [])
+      if (d.id.startsWith("_img_")) {
+        const x = d as unknown as ProdPic;
+        if (x.prod && x.img) m[x.prod] = x.img;
+      }
+    return m;
+  }, [docs, legacyPics]);
   const img = useMemo(() => (prod: string) => imgFor(prod, manual), [manual]);
   const [selId, setSelId] = useState<string | null>(null);
   const cur = imports.find((i) => i.id === selId) ?? imports[0] ?? null;
@@ -45,6 +55,8 @@ export default function StocPage() {
   const [alertSeen, setAlertSeen] = useState(false);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const picRef = useRef<HTMLInputElement>(null);
+  const [picFor, setPicFor] = useState("");
   // data de azi se citește doar în browser (nu la pre-randarea paginii)
   const [today, setToday] = useState("");
   useEffect(() => {
@@ -134,6 +146,30 @@ export default function StocPage() {
     }
   }
 
+  /** Salvează (sau șterge, cu img gol) poza unui produs. */
+  const savePic = (prod: string, img: string) =>
+    save(
+      async () => {
+        if (img) await put("stoc", { id: picId(prod), prod, img, ts: Date.now(), by: profile?.name ?? "" } as unknown as StocImport);
+        else await remove("stoc", picId(prod));
+        if (prod in legacyPics) {
+          const map = { ...legacyPics };
+          delete map[prod];
+          await put("stoc", { id: POZE_ID, map } as unknown as StocImport);
+        }
+      },
+      img ? "Poza a fost salvată." : "Poza a fost ștearsă.",
+    );
+
+  async function onPicFile(f: File | undefined) {
+    if (!f || !picFor) return;
+    try {
+      await savePic(picFor, await shrinkImage(f));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : "Poza nu a putut fi citită.", true);
+    }
+  }
+
   const saveRows = (next: StocRow[]) => put<StocImport>("stoc", { ...cur!, rows: next });
 
   if (!can(profile, "stoc"))
@@ -184,6 +220,18 @@ export default function StocPage() {
           )}
         </div>
 
+        {edit && (
+          <input
+            ref={picRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              void onPicFile(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        )}
         {!edit && <div className="rounded-xl bg-black/5 px-4 py-2.5 text-[14px] text-muted">Doar vizualizare</div>}
         {error && <div className="card border-bad/40 bg-bad-soft p-4 text-bad">Nu pot citi stocul: {error}</div>}
         {msg && (
@@ -309,36 +357,38 @@ export default function StocPage() {
             {!rows.length && <div className="card p-6 text-center text-muted">Niciun lot nu se potrivește filtrului.</div>}
 
             {view === "prod" ? (
-              <div className="grid items-start gap-2.5 md:grid-cols-2 md:gap-4 lg:grid-cols-3">
+              <div className="grid gap-2.5 md:grid-cols-2 md:gap-4 lg:grid-cols-3">
                 {groups.map((g) => {
                   const on = open === g.prod || !!q;
+                  // închis pe desktop: card vertical, poza sus; deschis: rând pe toată lățimea, cu loturile dedesubt
                   return (
-                    <div key={g.prod} className="card overflow-hidden">
+                    <div key={g.prod} className={`card relative flex flex-col overflow-hidden ${on ? "md:col-span-full" : ""}`}>
                       <button
-                        className="flex w-full items-center gap-3 px-4 py-3 text-left md:flex-col md:items-stretch md:gap-0 md:p-0"
+                        className={`flex w-full items-center gap-3 px-4 py-3 text-left ${on ? "" : "md:flex-1 md:flex-col md:items-stretch md:gap-0 md:p-0"}`}
                         onClick={() => setOpen(on && open === g.prod ? null : g.prod)}
                       >
-                        {/* telefon: poză mică în stânga */}
-                        <span className="relative shrink-0 md:hidden">
-                          <ProdImg prod={g.prod} size={48} />
+                        <span className={`relative shrink-0 ${on ? "" : "md:hidden"}`}>
+                          <ProdImg prod={g.prod} size={on ? 64 : 48} />
                           <span className="absolute -right-0.5 -top-0.5 rounded-full ring-2 ring-white">
                             <Dot s={g.worst} />
                           </span>
                         </span>
-                        {/* desktop: poză mare deasupra */}
-                        <span className="relative hidden md:block">
-                          <ProdImg prod={g.prod} size={200} fill />
-                          <span className="absolute right-3 top-3 rounded-full ring-2 ring-white">
-                            <Dot s={g.worst} />
-                          </span>
-                        </span>
-                        <span className="flex min-w-0 flex-1 items-center gap-3 md:items-end md:px-4 md:pb-3.5 md:pt-3">
-                          <span className="min-w-0 flex-1">
-                            <span className="block font-semibold leading-snug">{g.prod}</span>
-                            <span className="text-[13px] text-muted">
-                              {g.lots.length} {g.lots.length === 1 ? "lot" : "loturi"}
-                              {qtyText(g.lots) && ` · ${qtyText(g.lots)}`} · prima expirare {fDate(g.lots[0].exp)}
+                        {!on && (
+                          <span className="relative hidden md:block">
+                            <ProdImg prod={g.prod} size={160} fill />
+                            <span className="absolute right-3 top-3 rounded-full ring-2 ring-white">
+                              <Dot s={g.worst} />
                             </span>
+                          </span>
+                        )}
+                        <span className={`flex min-w-0 flex-1 items-center gap-3 ${on ? "" : "md:items-end md:px-4 md:pb-3 md:pt-2.5"}`}>
+                          <span className="min-w-0 flex-1">
+                            <span className={`block font-semibold leading-snug ${on ? "" : "md:line-clamp-2 md:min-h-[2.75em]"}`}>{g.prod}</span>
+                            <span className="block text-[13px] text-muted">
+                              {g.lots.length} {g.lots.length === 1 ? "lot" : "loturi"}
+                              {qtyText(g.lots) && ` · ${qtyText(g.lots)}`}
+                            </span>
+                            <span className="block text-[13px] text-muted">prima expirare {fDate(g.lots[0].exp)}</span>
                           </span>
                           <span className="shrink-0 text-right">
                             <b className="tabular-nums md:text-[20px]">{fNum(g.kg, 1)}</b> <span className="text-[13px] text-muted">kg</span>
@@ -346,6 +396,20 @@ export default function StocPage() {
                           <span className={`text-muted transition ${on ? "rotate-90" : ""}`}>›</span>
                         </span>
                       </button>
+                      {edit && (
+                        <button
+                          type="button"
+                          title="Încarcă poză produs"
+                          aria-label={`Încarcă poză pentru ${g.prod}`}
+                          className={`absolute left-2.5 top-2.5 hidden h-9 items-center gap-1 rounded-full bg-white/90 px-2.5 text-[13px] font-medium text-ink shadow ring-1 ring-line transition hover:bg-white ${on ? "" : "md:flex"}`}
+                          onClick={() => {
+                            setPicFor(g.prod);
+                            picRef.current?.click();
+                          }}
+                        >
+                          📷 Poză
+                        </button>
+                      )}
                       {on && (
                         <div className="divide-y divide-line border-t border-line bg-canvas/50">
                           {g.lots.map((r) => (
@@ -406,12 +470,7 @@ export default function StocPage() {
             onClose={() => setEditing(null)}
             image={manual[editing.row.prod] ?? ""}
             onSave={async (r, image) => {
-              if ((manual[r.prod] ?? "") !== image) {
-                const map = { ...manual };
-                if (image) map[r.prod] = image;
-                else delete map[r.prod];
-                await put("stoc", { id: POZE_ID, map } as unknown as StocImport);
-              }
+              if ((manual[r.prod] ?? "") !== image && !(await savePic(r.prod, image))) return;
               const next = editing.isNew ? [...allRows, r] : allRows.map((x) => (x.id === r.id ? r : x));
               if (await save(() => saveRows(next), editing.isNew ? "Lot adăugat." : "Lot salvat.")) setEditing(null);
             }}
@@ -508,11 +567,11 @@ function ProdImg({ prod, size, src, fill }: { prod: string; size: number; src?: 
   const url = src ?? fromCtx(prod);
   const [bad, setBad] = useState("");
   const st = fill ? undefined : { width: size, height: size };
-  const box = fill ? "block aspect-[4/3] w-full border-b border-line" : "shrink-0 rounded-xl";
+  const box = fill ? "block h-36 w-full border-b border-line" : "shrink-0 rounded-xl";
   if (!url || bad === url)
     return (
       <span style={st} className={`grid place-items-center bg-brand-soft ${box}`} aria-hidden>
-        <span style={{ fontSize: fill ? 64 : size * 0.45 }}>🧀</span>
+        <span style={{ fontSize: fill ? 52 : size * 0.45 }}>🧀</span>
       </span>
     );
   return (
@@ -678,6 +737,10 @@ function RowEditor({
 }) {
   const [r, setR] = useState(initial);
   const [pic, setPic] = useState(image);
+  const [picErr, setPicErr] = useState("");
+  const [picBusy, setPicBusy] = useState(false);
+  const [showLink, setShowLink] = useState(false);
+  const picIn = useRef<HTMLInputElement>(null);
   const [kg, setKg] = useState(initial.kg ? String(initial.kg).replace(".", ",") : "");
   const [cant, setCant] = useState(initial.cant ? String(initial.cant).replace(".", ",") : "");
   const num = (s: string) => Number(s.replace(/\s/g, "").replace(",", ".")) || 0;
@@ -751,23 +814,55 @@ function RowEditor({
           </div>
         </div>
         <div>
-          <label className="label" htmlFor="si">
-            Poză produs (link) – opțional
-          </label>
+          <span className="label">Poză produs – opțional</span>
           <div className="flex items-center gap-3">
-            <ProdImg prod={r.prod} size={48} src={pic.trim() || undefined} />
+            <ProdImg prod={r.prod} size={64} src={pic.trim() || undefined} />
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-secondary !min-h-10 !px-3.5 text-[14px]" disabled={picBusy} onClick={() => picIn.current?.click()}>
+                {picBusy ? "Se pregătește…" : pic ? "📷 Schimbă poza" : "📷 Încarcă poză"}
+              </button>
+              {pic && (
+                <button type="button" className="btn-ghost text-bad" onClick={() => setPic("")}>
+                  Scoate poza
+                </button>
+              )}
+            </div>
             <input
-              id="si"
-              className="field"
-              inputMode="url"
-              placeholder="din site, dacă există"
-              value={pic}
-              onChange={(e) => setPic(e.target.value)}
+              ref={picIn}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (!f) return;
+                setPicErr("");
+                setPicBusy(true);
+                try {
+                  setPic(await shrinkImage(f));
+                } catch (err) {
+                  setPicErr(err instanceof Error ? err.message : "Poza nu a putut fi citită.");
+                } finally {
+                  setPicBusy(false);
+                }
+              }}
             />
           </div>
-          <p className="mt-1 text-[12.5px] text-muted">
-            Pe site: click dreapta pe poză → „Copiază adresa imaginii”. Se aplică tuturor loturilor produsului.
-          </p>
+          {picErr && <p className="mt-1 text-[13px] text-bad">{picErr}</p>}
+          {showLink ? (
+            <input
+              className="field mt-2"
+              inputMode="url"
+              placeholder="https://… (adresa imaginii)"
+              value={pic.startsWith("data:") ? "" : pic}
+              onChange={(e) => setPic(e.target.value.trim())}
+            />
+          ) : (
+            <button type="button" className="mt-1 text-[13px] text-muted underline" onClick={() => setShowLink(true)}>
+              sau pune un link către poză
+            </button>
+          )}
+          <p className="mt-1 text-[12.5px] text-muted">Poza se salvează la apăsarea pe „Salvează” și apare la toate loturile produsului.</p>
         </div>
         <div className="flex flex-wrap gap-2 pt-1">
           <button className="btn-primary" type="submit" disabled={busy || !ok}>
