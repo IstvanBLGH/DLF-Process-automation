@@ -2,16 +2,17 @@
 // Stoc → Analiză: indicatori, profil de expirare, calendar, familii, top produse, împărțiri, evoluție, FEFO.
 // Culori verificate cu validatorul de palete (fond alb):
 //  - stare: expirat #dc3c3d, expiră curând #f2a600, OK gri de context #c9c4c2 (roșu/verde nu se disting la daltonism)
-//  - serii: albastru #257de0, portocaliu #f47230, turcoaz #00b894 (sloturile 1–3, validate toate perechile)
+//  - serii: albastru #257de0, portocaliu #f47230, turcoaz #00b894, violet #6a4ce2 (culoare fixă pe gestiune / marcă)
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { SOON_DAYS, expState, fDate, fNum, type StocImport, type StocRow } from "@/lib/stoc";
+import { SOON_DAYS, expState, fDate, fNum, gestIndex, gestName, type StocImport, type StocRow } from "@/lib/stoc";
 import { brand, expiryProfile, family, groupRisk, kpis, niceTicks, sellFirst, split, trend, weeklyExpiry, type Risk } from "@/lib/stocStats";
 
 const C = {
   bad: "#dc3c3d",
   soon: "#f2a600",
   ok: "#c9c4c2",
-  s: ["#257de0", "#f47230", "#00b894"],
+  // sloturile 1–3 din paleta de referință + violet (galbenul, slotul 4, ar semăna cu „expiră curând”); validate ca bară segmentată
+  s: ["#257de0", "#f47230", "#00b894", "#6a4ce2"],
   grid: "#e7e7e7",
   axis: "#c2c2c2",
 };
@@ -20,6 +21,7 @@ const RISK_KEYS: { k: keyof Risk; name: string; color: string }[] = [
   { k: "soon", name: `Expiră în ${SOON_DAYS} zile`, color: C.soon },
   { k: "ok", name: "OK", color: C.ok },
 ];
+const BRANDS = ["Pachet de Acasă", "De la Ferma", "Fără marcă"];
 const pct = (x: number) => (x * 100).toLocaleString("ro-RO", { maximumFractionDigits: x < 0.1 ? 1 : 0 }) + "%";
 const kgS = (n: number) => `${fNum(n, n < 10 ? 1 : 0)} kg`;
 
@@ -245,7 +247,7 @@ function useWidth<T extends HTMLElement>() {
   }, []);
   return [ref, w] as const;
 }
-function SegBar({ title, parts, bind }: { title: string; parts: { label: string; kg: number }[]; bind: Bind }) {
+function SegBar({ title, parts, bind }: { title: string; parts: { label: string; kg: number; color: string }[]; bind: Bind }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const total = parts.reduce((a, p) => a + p.kg, 0) || 1;
   const shown = parts.filter((p) => p.kg > 0);
@@ -254,7 +256,7 @@ function SegBar({ title, parts, bind }: { title: string; parts: { label: string;
     <div>
       <div className="mb-1.5 text-[13px] font-medium text-ink">{title}</div>
       <div ref={ref} className="flex h-7 gap-[2px]">
-        {shown.map((p, i) => {
+        {shown.map((p) => {
           const share = p.kg / total;
           const px = (w - gaps) * share;
           const label = pct(share);
@@ -263,8 +265,8 @@ function SegBar({ title, parts, bind }: { title: string; parts: { label: string;
             <div
               key={p.label}
               className="flex items-center rounded-[4px] px-2 text-[12.5px] font-semibold text-white outline-none transition hover:brightness-110 focus-visible:ring-2 focus-visible:ring-brand/40"
-              style={{ flex: `${p.kg} 1 0`, background: C.s[i] ?? C.ok, minWidth: 2 }}
-              {...bind(p.label, [{ color: C.s[i] ?? C.ok, name: label, value: kgS(p.kg) }])}
+              style={{ flex: `${p.kg} 1 0`, background: p.color, minWidth: 2 }}
+              {...bind(p.label, [{ color: p.color, name: label, value: kgS(p.kg) }])}
             >
               {fits && label}
             </div>
@@ -272,9 +274,9 @@ function SegBar({ title, parts, bind }: { title: string; parts: { label: string;
         })}
       </div>
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-muted">
-        {shown.map((p, i) => (
+        {shown.map((p) => (
           <span key={p.label} className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: C.s[i] ?? C.ok }} />
+            <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: p.color }} />
             {p.label} <span className="text-ink tabular-nums">{kgS(p.kg)}</span>
           </span>
         ))}
@@ -397,8 +399,15 @@ export function Analiza({
   const weeks = useMemo(() => weeklyExpiry(rows, today, 12), [rows, today]);
   const fams = useMemo(() => groupRisk(rows, today, (r) => family(r.prod)), [rows, today]);
   const prods = useMemo(() => groupRisk(rows, today, (r) => r.prod), [rows, today]);
-  const gestSplit = useMemo(() => split(rows, (r) => r.gest || "—"), [rows]);
-  const brandSplit = useMemo(() => split(rows, (r) => brand(r.prod), "Fără marcă"), [rows]);
+  // culoarea urmează gestiunea / marca, nu locul în clasament (filtrele nu schimbă culorile)
+  const gestSplit = useMemo(
+    () => split(rows, (r) => r.gest || "—").map((g) => ({ ...g, label: gestName(g.label), color: C.s[gestIndex(g.label)] ?? C.ok })),
+    [rows],
+  );
+  const brandSplit = useMemo(
+    () => split(rows, (r) => brand(r.prod), "Fără marcă").map((g) => ({ ...g, color: C.s[BRANDS.indexOf(g.label)] ?? C.ok })),
+    [rows],
+  );
   const fefo = useMemo(() => sellFirst(rows, today, 15), [rows, today]);
   const tr = useMemo(() => {
     const upto = imports.filter((i) => i.ts <= (imports.find((x) => x.id === curId)?.ts ?? Infinity));
@@ -557,13 +566,13 @@ export function Analiza({
             head: ["Împărțire", "", "kg", "% din stoc"],
             num: [2, 3],
             rows: [
-              ...gestSplit.slice(0, 3).map((g) => ["Gestiune", g.label, fNum(g.kg, 1), pct(g.kg / (k.kg || 1))]),
+              ...gestSplit.map((g) => ["Gestiune", g.label, fNum(g.kg, 1), pct(g.kg / (k.kg || 1))]),
               ...brandSplit.slice(0, 3).map((g) => ["Marcă", g.label, fNum(g.kg, 1), pct(g.kg / (k.kg || 1))]),
             ],
           }}
         >
           <div className="space-y-5">
-            <SegBar title="Pe gestiuni" parts={gestSplit.slice(0, 3)} bind={bind} />
+            <SegBar title="Pe gestiuni" parts={gestSplit} bind={bind} />
             <SegBar title="Pe mărci" parts={brandSplit.slice(0, 3)} bind={bind} />
           </div>
         </ChartCard>
@@ -602,7 +611,7 @@ export function Analiza({
           table={{
             head: ["Produs", "Gestiune", "Lot", "Expiră", "kg", "Cantitate"],
             num: [4, 5],
-            rows: fefo.map((r) => [r.prod, r.gest, r.lot, fDate(r.exp), fNum(r.kg, 2), `${fNum(r.cant, 2)} ${r.um}`]),
+            rows: fefo.map((r) => [r.prod, gestName(r.gest), r.lot, fDate(r.exp), fNum(r.kg, 2), `${fNum(r.cant, 2)} ${r.um}`]),
           }}
         >
           {fefo.length ? (
@@ -623,7 +632,7 @@ export function Analiza({
                     return (
                       <tr key={r.id} className="border-t border-line">
                         <td className="py-2 pr-3">{r.prod}</td>
-                        <td className="py-2 pr-3 whitespace-nowrap">{r.gest}</td>
+                        <td className="py-2 pr-3 whitespace-nowrap">{gestName(r.gest)}</td>
                         <td className="hidden py-2 pr-3 whitespace-nowrap text-muted sm:table-cell">{r.lot}</td>
                         <td className="py-2 pr-3 whitespace-nowrap">
                           <span className="inline-flex items-center gap-1.5">

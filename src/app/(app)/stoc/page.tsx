@@ -6,7 +6,21 @@ import { put, remove, uid, useCollection } from "@/lib/store";
 import { readTable } from "@/lib/xlsx";
 import { Analiza } from "./Analiza";
 import { POZE_ID, imgFor, isMeta, picId, shrinkImage, thumb, type Poze, type ProdPic } from "@/lib/stocImg";
-import { SOON_DAYS, daysLeft, expState, fDate, fNum, fTs, rowsFromTable, todayIso, type ExpState, type StocImport, type StocRow } from "@/lib/stoc";
+import {
+  SOON_DAYS,
+  daysLeft,
+  expState,
+  fDate,
+  fNum,
+  fTs,
+  gestIndex,
+  gestName,
+  rowsFromTable,
+  todayIso,
+  type ExpState,
+  type StocImport,
+  type StocRow,
+} from "@/lib/stoc";
 
 /** Poza unui produs (reguli de pe site + cele puse manual). */
 const ImgCtx = createContext<(prod: string) => string>((p) => imgFor(p));
@@ -87,14 +101,17 @@ export default function StocPage() {
   }, []);
 
   const allRows = useMemo(() => cur?.rows ?? [], [cur]);
-  const gests = useMemo(() => [...new Set(allRows.map((r) => r.gest).filter(Boolean))].sort(), [allRows]);
+  const gests = useMemo(
+    () => [...new Set(allRows.map((r) => r.gest).filter(Boolean))].sort((a, b) => gestIndex(a) - gestIndex(b) || a.localeCompare(b)),
+    [allRows],
+  );
 
   // filtrele de gestiune și căutare; starea se aplică după (ca numerele de pe filtre să rămână vizibile)
   const scope = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     return (r: StocRow) => {
       if (gest && r.gest !== gest) return false;
-      const hay = `${r.prod} ${r.lot} ${r.gest}`.toLowerCase();
+      const hay = `${r.prod} ${r.lot} ${r.gest} ${gestName(r.gest)}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     };
   }, [q, gest]);
@@ -339,7 +356,7 @@ export default function StocPage() {
           <>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Tile label="Total stoc" value={`${fNum(stats.kg, 0)} kg`} sub={`${rows.length} loturi`} />
-              <Tile label="Produse" value={String(stats.prods.size)} sub={gest || "toate gestiunile"} />
+              <Tile label="Produse" value={String(stats.prods.size)} sub={gest ? gestName(gest) : "toate gestiunile"} />
               <Tile
                 label="Expirate"
                 value={String(stats.bad)}
@@ -374,8 +391,8 @@ export default function StocPage() {
                       Toate
                     </button>
                     {gests.map((g) => (
-                      <button key={g} aria-pressed={gest === g} onClick={() => setGest(g)}>
-                        {g}
+                      <button key={g} aria-pressed={gest === g} onClick={() => setGest(g)} title={g}>
+                        {gestName(g)}
                       </button>
                     ))}
                   </div>
@@ -723,7 +740,9 @@ function LotLine({ r, today, showProd, onEdit }: { r: StocRow; today: string; sh
       <span className="min-w-0 flex-1">
         {showProd && <span className="block font-medium leading-snug">{r.prod}</span>}
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
-          <span className="font-medium text-ink">{r.gest || "—"}</span>
+          <span className="font-medium text-ink" title={r.gest}>
+            {gestName(r.gest)}
+          </span>
           <span className="text-muted">lot {r.lot || "—"}</span>
           <ExpBadge exp={r.exp} today={today} />
         </span>
@@ -751,7 +770,7 @@ function LotLine({ r, today, showProd, onEdit }: { r: StocRow; today: string; sh
 function PreviewCard({ p, busy, onSave, onCancel }: { p: Preview; busy: boolean; onSave: () => void; onCancel: () => void }) {
   const kg = p.rows.reduce((a, r) => a + r.kg, 0);
   const prods = new Set(p.rows.map((r) => r.prod)).size;
-  const gests = [...new Set(p.rows.map((r) => r.gest))].filter(Boolean).join(", ");
+  const gests = [...new Set(p.rows.map((r) => r.gest))].filter(Boolean).map(gestName).join(", ");
   const noExp = p.rows.filter((r) => !r.exp).length;
   return (
     <section className="card space-y-3 border-brand/40 p-4">
@@ -784,7 +803,7 @@ function PreviewCard({ p, busy, onSave, onCancel }: { p: Preview; busy: boolean;
             {p.rows.slice(0, 5).map((r) => (
               <tr key={r.id} className="border-t border-line">
                 <td className="px-2 py-1.5">{r.prod}</td>
-                <td className="px-2 py-1.5 whitespace-nowrap">{r.gest}</td>
+                <td className="px-2 py-1.5 whitespace-nowrap">{gestName(r.gest)}</td>
                 <td className="px-2 py-1.5">{r.lot}</td>
                 <td className="px-2 py-1.5 text-right tabular-nums">{fNum(r.kg, 3)}</td>
                 <td className="px-2 py-1.5 whitespace-nowrap">{fDate(r.exp)}</td>
@@ -868,7 +887,9 @@ function RowEditor({
             <input id="sg" className="field" list="sgl" value={r.gest} onChange={(e) => setR({ ...r, gest: e.target.value })} />
             <datalist id="sgl">
               {gests.map((g) => (
-                <option key={g} value={g} />
+                <option key={g} value={g}>
+                  {gestName(g)}
+                </option>
               ))}
             </datalist>
           </div>

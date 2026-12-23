@@ -59,6 +59,21 @@ export function parseDate(v: Cell): string {
   return "";
 }
 
+/** Numele depozitelor după codul din Business Central. Ordinea dă și culoarea fixă din grafice. */
+export const GESTIUNI: { re: RegExp; name: string }[] = [
+  { re: /^dep\s*-?\s*0*4$/i, name: "Depozit Unirea" },
+  { re: /^dep\s*-?\s*0*17$/i, name: "Depozit Caroli" },
+  { re: /^dep\s*-?\s*0*10$/i, name: "Online" },
+  { re: /eurobest/i, name: "Eurobest" },
+];
+/** „DEP-04” → „Depozit Unirea”; un cod necunoscut rămâne cum e. */
+export const gestName = (code: string) => GESTIUNI.find((g) => g.re.test(code.trim()))?.name ?? (code || "—");
+/** Poziția fixă a gestiunii (pentru culoare); cele necunoscute după. */
+export const gestIndex = (code: string) => {
+  const i = GESTIUNI.findIndex((g) => g.re.test(code.trim()));
+  return i < 0 ? GESTIUNI.length : i;
+};
+
 /** „DEP-17 (Business Central)” → „DEP-17” */
 export const cleanGest = (s: string) => s.replace(/\s*\(business central\)\s*/i, "").trim();
 const cleanProd = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -88,7 +103,12 @@ export function rowsFromTable(t: Cell[][], newId: () => string): { rows: StocRow
       kg: parseNum(r[idx.kg]),
       exp: parseDate(r[idx.exp]),
       cant: parseNum(r[idx.cant]),
-      um: idx.um >= 0 ? String(r[idx.um] ?? "").trim().toUpperCase() : "",
+      um:
+        idx.um >= 0
+          ? String(r[idx.um] ?? "")
+              .trim()
+              .toUpperCase()
+          : "",
     });
   }
   return { rows, skipped };
